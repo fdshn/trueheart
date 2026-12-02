@@ -14,6 +14,8 @@ import {
   MaxClassifiedPrice,
   MaxPostRequirementsLength,
   MaxShippingFee,
+  WantedMinimumCondition,
+  WantedMinimumConditions,
 } from '@chantam.vn/chantam.core-lib/models';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
@@ -21,6 +23,7 @@ import {
   IsBoolean,
   IsDefined,
   IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -163,6 +166,16 @@ export class UpdatePostDto implements IUpdatePostDto {
   @IsString()
   @MaxLength(MaxPostRequirementsLength)
   requirements?: string | null;
+
+  @ApiPropertyOptional({
+    enum: WantedMinimumConditions,
+    nullable: true,
+    description:
+      'Chất lượng tối thiểu. Chỉ bài WANTED. Bỏ trống = giữ nguyên; `null` = xoá. Danh mục (sau lượt sửa) phi vật thể mà gửi giá trị thì 400; chuyển sang danh mục phi vật thể thì tự về `null`.',
+  })
+  @IsOptional()
+  @IsIn(WantedMinimumConditions)
+  minimumCondition?: WantedMinimumCondition | null;
 
   @ApiPropertyOptional({ type: () => GeoPointDto })
   @ValidateIf((_post, value) => value !== undefined)

@@ -404,6 +404,12 @@ Draft ──▶ Published ──▶ Matched / In Transaction ──▶ Completed
 > Bài `WANTED` **không nhận thông báo nhắc sắp hết hạn / mời gia hạn** — người đăng đã tự chọn
 > thời hạn.
 
+> ✅ **02/12 — chất lượng tối thiểu của bài Muốn Nhận.** Người xin đồ vật thể khai được mức
+> chất lượng thấp nhất họ chấp nhận (`NEW` > `LIKE_NEW` > `USED`, bỏ trống = đồ cũ cũng được),
+> lưu ở `details.minimumCondition`. Danh mục có cờ **vật thể / phi vật thể** (`isPhysical`, Admin
+> CMS đặt); danh mục phi vật thể (công sức, dạy kèm…) không nhận trường này. Lọc và thống kê
+> theo hai trường để đợt sau.
+
 ### F23 — Chuyển vật phẩm về điểm từ thiện
 Trước khi bài hết hạn, người đăng có thể **yêu cầu chuyển** vật phẩm cho điểm từ thiện hoặc
 Admin. Admin duyệt. Quá thời hạn chờ thì bài bị loại khỏi danh sách hoạt động nhưng

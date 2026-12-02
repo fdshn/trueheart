@@ -40,6 +40,7 @@ import { ValidationFailedException } from '@chantam/service.common-lib/exception
 import { makeGlobalId, slugify } from '@chantam/service.common-lib/utils';
 import { Inject, Injectable } from '@nestjs/common';
 import { ProfileGate } from '../profile/profile-gate';
+import { assertWantedMinimumCondition } from './wanted-minimum-condition';
 
 /**
  * Phần nội dung riêng của từng loại bài, lưu vào `details` JSONB.
@@ -64,6 +65,8 @@ function buildPostDetails(
     return {
       requirements: normalizePostRequirements(post.requirements) ?? null,
       availableDay: post.availableDay ?? DefaultWantedAvailableDays,
+      // Chất lượng tối thiểu (2026-12-02). `null` = không yêu cầu.
+      minimumCondition: post.minimumCondition ?? null,
     };
 
   if (post.postType === PostTypes.CLASSIFIED)
@@ -141,6 +144,12 @@ export class CreatePostUseCase implements ICreatePostUseCase {
       throw new ValidationFailedException([
         'requirements chỉ áp dụng cho bài OFFER và WANTED',
       ]);
+
+    assertWantedMinimumCondition(
+      post.postType,
+      post.minimumCondition,
+      category.isPhysical,
+    );
 
     // Giá và cờ thương lượng chỉ có nghĩa với tin rao bán. Lọt sang bài tặng
     // là biến món quà thành món hàng ngay trên giao diện.

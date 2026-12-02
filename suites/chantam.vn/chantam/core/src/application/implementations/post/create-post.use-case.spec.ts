@@ -80,6 +80,7 @@ function makeCategory(
     icon: null,
     sortOrder: 0,
     postTypes: [...GenericMvpPostTypes],
+    isPhysical: true,
     isActive: true,
     parentId: null,
     mergedIntoId: null,
@@ -723,7 +724,11 @@ describe('CreatePostUseCase · điều kiện cho/nhận `requirements` (15/11)'
 
     await run(deps, { postType: PostTypes.WANTED });
 
-    expect(saved(deps)).toEqual({ requirements: null, availableDay: 30 });
+    expect(saved(deps)).toEqual({
+      requirements: null,
+      availableDay: 30,
+      minimumCondition: null,
+    });
   });
 
   it('WANTED gửi chuỗi chỉ toàn khoảng trắng thì lưu null', async () => {
@@ -731,7 +736,67 @@ describe('CreatePostUseCase · điều kiện cho/nhận `requirements` (15/11)'
 
     await run(deps, { postType: PostTypes.WANTED, requirements: '    ' });
 
-    expect(saved(deps)).toEqual({ requirements: null, availableDay: 30 });
+    expect(saved(deps)).toEqual({
+      requirements: null,
+      availableDay: 30,
+      minimumCondition: null,
+    });
+  });
+
+  it('WANTED + danh mục vật thể + LIKE_NEW → details.minimumCondition = LIKE_NEW', async () => {
+    const deps = makeDeps();
+    await run(deps, {
+      postType: PostTypes.WANTED,
+      minimumCondition: GiftPostConditions.LIKE_NEW,
+    });
+    expect(saved(deps)).toMatchObject({
+      minimumCondition: GiftPostConditions.LIKE_NEW,
+    });
+  });
+
+  it('WANTED + danh mục phi vật thể + NEW → 400, không lưu', async () => {
+    const deps = makeDeps();
+    deps.categories.findOneBy.mockResolvedValue(
+      makeCategory({ isPhysical: false }),
+    );
+    await expect(
+      run(deps, {
+        postType: PostTypes.WANTED,
+        minimumCondition: GiftPostConditions.NEW,
+      }),
+    ).rejects.toThrow(ValidationFailedException);
+    expect(deps.posts.createPostWithinQuota).not.toHaveBeenCalled();
+  });
+
+  it('WANTED + danh mục phi vật thể không gửi → minimumCondition null, tạo được', async () => {
+    const deps = makeDeps();
+    deps.categories.findOneBy.mockResolvedValue(
+      makeCategory({ isPhysical: false }),
+    );
+    await run(deps, { postType: PostTypes.WANTED });
+    expect(saved(deps)).toMatchObject({ minimumCondition: null });
+  });
+
+  it('OFFER gửi minimumCondition → 400', async () => {
+    const deps = makeDeps();
+    await expect(
+      run(deps, {
+        postType: PostTypes.OFFER,
+        condition: GiftPostConditions.USED,
+        estimatedValue: 200_000,
+        minimumCondition: GiftPostConditions.USED,
+      }),
+    ).rejects.toThrow(ValidationFailedException);
+  });
+
+  it('WANTED gửi NOT_APPLICABLE làm minimumCondition → 400', async () => {
+    const deps = makeDeps();
+    await expect(
+      run(deps, {
+        postType: PostTypes.WANTED,
+        minimumCondition: GiftPostConditions.NOT_APPLICABLE,
+      }),
+    ).rejects.toThrow(ValidationFailedException);
   });
 
   it('loại bài khác OFFER/WANTED gửi requirements thì bị từ chối', async () => {
@@ -846,7 +911,11 @@ describe('CreatePostUseCase · phí ship và thời gian tồn tại WANTED (16/
     await run(deps, { postType: PostTypes.WANTED });
 
     const post = saved(deps);
-    expect(post.details).toEqual({ requirements: null, availableDay: 30 });
+    expect(post.details).toEqual({
+      requirements: null,
+      availableDay: 30,
+      minimumCondition: null,
+    });
     expect(daysAfter(post.expiresAt, before)).toBe(30);
     expect(daysAfter(post.selectionDeadline as Date, before)).toBe(7);
   });

@@ -401,6 +401,7 @@ Lưu trong `details` (JSONB). Mỗi loại chỉ mang đúng trường của mì
 | `OFFER` | `condition`, `estimatedValue`, `totalQuantity` | Không |
 | `OFFER`, `WANTED` | `requirements` (điều kiện cho/nhận, chuỗi ≤ 500 ký tự) | Không — không gửi thì lưu `null` |
 | `WANTED` | `availableDay` (thời gian tồn tại, số ngày 1–30, từ 16/11) | Không — mặc định `30`; loại khác gửi thì `400` |
+| `WANTED` | `minimumCondition` (chất lượng tối thiểu `NEW`/`LIKE_NEW`/`USED`, từ 02/12) | Không — không gửi thì lưu `null`; loại khác gửi thì `400` |
 | `CLASSIFIED` | `price` (VND), `condition` | **Có** |
 | `CLASSIFIED` | `negotiable` | Không — mặc định `false` |
 | `CLASSIFIED` | `marketPrice` (VND, giá thị trường tham khảo) | Không |
@@ -423,6 +424,13 @@ sinh viên, tự đến lấy". Gửi ở `post.requirements`, đọc lại ở 
 cắt khoảng trắng hai đầu, chuỗi trắng lưu thành `null`. Loại bài khác `OFFER`/`WANTED` gửi lên thì
 `400 VALIDATION_FAILED`. **Khác `condition`**: `condition` là tình trạng món đồ
 (`NEW`/`LIKE_NEW`/`USED`…). Bài đăng trước 15/11 có thể không có khoá này — coi như `null`.
+
+**`minimumCondition` — chất lượng tối thiểu của bài Muốn xin (02/12).** Người xin khai món đồ
+tệ nhất họ còn nhận: `NEW` > `LIKE_NEW` > `USED` (không nhận `NOT_APPLICABLE`). Gửi ở
+`post.minimumCondition`, đọc lại ở `post.details.minimumCondition`; `null` = không yêu cầu.
+Chỉ bài `WANTED` — loại khác gửi (kể cả `null`) là `400`. Danh mục **phi vật thể**
+(`category.isPhysical = false`) mà gửi giá trị khác `null` cũng `400`; app dùng cờ này để ẩn
+ô. Bài `WANTED` đăng trước 02/12 không có khoá — coi như `null`.
 
 `selectionMode` ([F79](./FEATURES.md#f79--chế-độ-tìm-người-nhận-selection-modes)) nhận `INSTANT` (chốt ngay phản hồi đầu tiên) hoặc `OPTIMAL` (mặc định, xét tới hết hạn rồi chọn). `EXTENDED` **đã bỏ** 11/10 (CHỐT-10) — 30 ngày mở rộng nay là bước TỰ ĐỘNG cho mọi bài chưa ghép được ai, không còn là ô trên form.
 
@@ -495,6 +503,7 @@ theo loại. `postType`, `status`, `authorId` và hạn đăng vẫn do server g
 | `estimatedValue` | `OFFER` | — |
 | `condition` | `OFFER` và `CLASSIFIED` | — |
 | `requirements` | `OFFER` và `WANTED` | Bỏ trống = giữ nguyên; `null` hoặc chuỗi trắng = xoá; ≤ 500 ký tự |
+| `minimumCondition` | `WANTED` | Bỏ trống = giữ nguyên; `null` = xoá. Danh mục (sau lượt sửa) phi vật thể mà gửi giá trị → `400`; chuyển sang danh mục phi vật thể thì tự về `null`. Admin đổi cờ danh mục không sửa bài đã đăng |
 | `shippingFee` | mọi loại có `deliveryMethod` | Chỉ khi hình thức (sau khi sửa) là `GIVER_SHIPS`; `null` = xoá; đổi sang hình thức khác thì tự về `null` |
 | `availableDay` | — | KHÔNG sửa được sau khi tạo — gửi lên là `400` |
 | `categoryId` | mọi loại | Danh mục phải tồn tại và đang bật, nếu không `CATEGORY_NOT_FOUND` |
@@ -1947,8 +1956,8 @@ Toàn bộ khu này fail-closed (xem §1). Mọi thao tác ghi đều ghi audit 
 | `GET` | `/admin/reports/:reportId` | `report.read` | Chi tiết report và URL bằng chứng |
 | `PATCH` | `/admin/reports/:reportId/review` | `report.resolve` | Kết luận hoặc bác bỏ, ghi chú bắt buộc, ghi audit |
 | `GET` | `/admin/categories` | `category.read` | Cây danh mục quản trị, gồm cả mục đã tắt |
-| `POST` | `/categories` | `category.manage` | Tạo danh mục và ghi audit |
-| `PATCH` | `/categories/:categoryId` | `category.manage` | Sửa, sắp thứ tự hoặc bật/tắt danh mục và ghi audit |
+| `POST` | `/categories` | `category.manage` | Tạo danh mục và ghi audit. `isPhysical?` (vật thể `true` mặc định / phi vật thể `false`) |
+| `PATCH` | `/categories/:categoryId` | `category.manage` | Sửa, sắp thứ tự hoặc bật/tắt danh mục và ghi audit. `isPhysical?` bỏ trống = giữ; đổi cờ KHÔNG sửa bài đã đăng. Mọi view danh mục (cây công khai, Admin) trả `isPhysical` |
 
 **Điều cần biết**
 

@@ -17,6 +17,7 @@ import {
   ShipPayers,
 } from '../../consts';
 import { IPostEntity, IPostMediaEntity } from '../../entities';
+import type { WantedMinimumCondition } from '../../models/post';
 import { IGiftRequestDto } from '../gift-request/gift-request.dto';
 
 /**
@@ -109,6 +110,11 @@ export interface ICreatePostDto extends ICreatePostCommonDto {
    * WANTED. Lưu ở `details.requirements`; chuỗi trắng = `null`.
    */
   requirements?: string | null;
+  /**
+   * Chất lượng tối thiểu (2026-12-02). Chỉ bài WANTED ở danh mục vật thể; lưu ở
+   * `details.minimumCondition`, bỏ trống/`null` = không yêu cầu.
+   */
+  minimumCondition?: WantedMinimumCondition | null;
   /**
    * Thời gian tồn tại (ngày) của bài WANTED, 1–30, mặc định 30 (16/11). Lưu ở
    * `details.availableDay`; chỉ đặt lúc tạo.
@@ -589,6 +595,8 @@ export interface IUpdatePostDto {
   location?: IGeoPoint;
   /** Điều kiện cho/nhận (15/11). Bỏ trống = giữ nguyên; `null`/chuỗi trắng = xoá. */
   requirements?: string | null;
+  /** Chất lượng tối thiểu bài WANTED (2026-12-02). Bỏ trống = giữ nguyên; `null` = xoá. */
+  minimumCondition?: WantedMinimumCondition | null;
 }
 
 export interface IUpdatePostParamsDto {

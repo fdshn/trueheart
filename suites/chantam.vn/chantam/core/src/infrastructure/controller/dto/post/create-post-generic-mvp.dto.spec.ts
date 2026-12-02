@@ -62,3 +62,26 @@ describe('CreatePostBodyDto · phí ship và availableDay (16/11)', () => {
     expect(await validateWanted(extra)).not.toHaveLength(0);
   });
 });
+
+describe('CreatePostBodyDto · chất lượng tối thiểu bài Muốn xin (2026-12-02)', () => {
+  const validateWanted = (extra: Record<string, unknown>) =>
+    validate(
+      plainToInstance(CreatePostBodyDto, {
+        post: { ...common, postType: 'WANTED', ...extra },
+      }),
+    );
+
+  it.each(['NEW', 'LIKE_NEW', 'USED', null])(
+    'nhận minimumCondition = %p',
+    async (minimumCondition) => {
+      expect(await validateWanted({ minimumCondition })).toHaveLength(0);
+    },
+  );
+
+  it.each(['NOT_APPLICABLE', 'BROKEN', 42])(
+    'từ chối minimumCondition = %p',
+    async (minimumCondition) => {
+      expect(await validateWanted({ minimumCondition })).not.toHaveLength(0);
+    },
+  );
+});

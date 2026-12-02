@@ -423,6 +423,54 @@ async function main(): Promise<void> {
         untouched.items.some((item) => item.charityTransferStatus === null),
       `total=${untouched.total}`,
     );
+
+    console.log('\n8. Cờ vật thể / phi vật thể (2026-12-02)');
+    const BaseCategory = '30000000-0000-4000-8000-000000000001';
+    const [seeded] = await dataSource.query(
+      `SELECT is_physical FROM categories WHERE global_id = $1`,
+      [BaseCategory],
+    );
+    check(
+      'category có sẵn sau migration là vật thể (is_physical = true)',
+      seeded?.is_physical === true,
+      JSON.stringify(seeded),
+    );
+    const [nonMaterial] = await dataSource.query(
+      `SELECT is_physical FROM categories WHERE global_id = $1`,
+      ['30000000-0000-4000-8000-000000000010'],
+    );
+    check(
+      'danh mục chuẩn "Phi vật chất" sau migration là phi vật thể',
+      nonMaterial?.is_physical === false,
+      JSON.stringify(nonMaterial),
+    );
+    const nullPhysical = await dataSource
+      .query(`UPDATE categories SET is_physical = NULL WHERE global_id = $1`, [
+        BaseCategory,
+      ])
+      .then(
+        () => 'nhận',
+        (error: Error) => error.message,
+      );
+    check(
+      'is_physical NULL bị NOT NULL chặn',
+      nullPhysical.includes('null value'),
+      nullPhysical,
+    );
+    await dataSource.query(
+      `UPDATE categories SET is_physical = false WHERE global_id = $1`,
+      [BaseCategory],
+    );
+    const readBack = await categories.findOneBy({ globalId: BaseCategory });
+    check(
+      'repository đọc ra isPhysical = false',
+      readBack?.isPhysical === false,
+      String(readBack?.isPhysical),
+    );
+    await dataSource.query(
+      `UPDATE categories SET is_physical = true WHERE global_id = $1`,
+      [BaseCategory],
+    );
   } finally {
     for (const source of opened.reverse())
       if (source.isInitialized) await source.destroy();

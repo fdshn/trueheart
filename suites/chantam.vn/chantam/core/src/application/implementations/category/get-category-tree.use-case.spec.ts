@@ -1,4 +1,5 @@
 import { PostTypes } from '@chantam.vn/chantam.core-lib/consts';
+import { toCategoryDto } from './category.mapper';
 import { GetCategoryTreeUseCase } from './get-category-tree.use-case';
 
 const AllTypes = [
@@ -177,5 +178,28 @@ describe('GetCategoryTreeUseCase', () => {
     const result = await makeUseCase(rows).handle({});
 
     expect(result.categories).toEqual([]);
+  });
+});
+
+describe('toCategoryDto · cờ vật thể (2026-12-02)', () => {
+  it('view category mang isPhysical đúng như entity', () => {
+    const base = {
+      globalId: 'c1',
+      name: 'Dạy kèm',
+      slug: 'day-kem',
+      icon: null,
+      sortOrder: 1,
+      isActive: true,
+      postTypes: [],
+      parentId: null,
+      mergedIntoId: null,
+      mergeReason: null,
+    };
+    expect(
+      toCategoryDto({ ...base, isPhysical: false } as never).isPhysical,
+    ).toBe(false);
+    expect(
+      toCategoryDto({ ...base, isPhysical: true } as never).isPhysical,
+    ).toBe(true);
   });
 });

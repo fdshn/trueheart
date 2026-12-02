@@ -58,6 +58,8 @@ export class CreateCategoryUseCase implements ICreateCategoryUseCase {
       // Bỏ trống là dùng được cho mọi loại bài: giữ nguyên hành vi trước khi
       // có cột này, để API cũ không đột nhiên tạo ra danh mục không chọn được.
       postTypes: input.postTypes ?? [...GenericMvpPostTypes],
+      // Bỏ trống = vật thể, cùng mặc định với cột DB (2026-12-02).
+      isPhysical: input.isPhysical ?? true,
       isActive: true,
       parentId: input.parentId ?? null,
       deletedAt: null,

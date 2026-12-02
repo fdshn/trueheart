@@ -79,3 +79,28 @@ describe('CreateCategoryUseCase', () => {
     ).rejects.toThrow();
   });
 });
+
+describe('CreateCategoryUseCase · cờ vật thể (2026-12-02)', () => {
+  const run = async (category: Record<string, unknown>) => {
+    const repository = makeRepository();
+    await new CreateCategoryUseCase(
+      repository as never,
+      AdminConfig as never,
+    ).handle({ ...command, category: { name: 'Dạy kèm', ...category } });
+    return repository;
+  };
+
+  it('không gửi isPhysical → lưu true', async () => {
+    const repository = await run({});
+    expect(repository.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ isPhysical: true }),
+    );
+  });
+
+  it('gửi false → lưu false', async () => {
+    const repository = await run({ isPhysical: false });
+    expect(repository.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ isPhysical: false }),
+    );
+  });
+});

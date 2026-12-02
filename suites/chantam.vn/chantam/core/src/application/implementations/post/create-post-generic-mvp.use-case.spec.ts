@@ -68,6 +68,7 @@ function makeCategory(): ICategoryEntity {
     icon: null,
     sortOrder: 0,
     postTypes: [...GenericMvpPostTypes],
+    isPhysical: true,
     isActive: true,
     parentId: null,
     mergedIntoId: null,
@@ -143,7 +144,7 @@ function expectedDetails(postType: PostTypes): Record<string, unknown> {
 
   // Bài Muốn xin chỉ mang điều kiện nhận (15/11).
   if (postType === PostTypes.WANTED)
-    return { requirements: null, availableDay: 30 };
+    return { requirements: null, availableDay: 30, minimumCondition: null };
 
   if (postType === PostTypes.CLASSIFIED)
     return {

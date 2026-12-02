@@ -284,6 +284,7 @@ Danh mục phân cấp, thay cho enum cứng `gift_posts_category_enum`.
 | `is_active` | `boolean` mặc định `true` | Có index |
 | `parent_id` | `uuid` NULL | Danh mục cha. Có index, **không có FK** |
 | `post_types` | `text[]` NOT NULL, mặc định cả 5 loại | Loại bài được dùng danh mục này (`1790600000000`). `CHK_categories_post_types_known` (⊆ 5 loại) và `CHK_categories_post_types_not_empty` |
+| `is_physical` | `boolean` NOT NULL mặc định `true` | **Từ `1804700000000` (2026-12-02).** Vật thể (món đồ) / phi vật thể (công sức, dịch vụ). Bài Muốn xin ở danh mục phi vật thể không mang `details.minimumCondition`. Migration đặt sẵn `false` cho "Phi vật chất" (`…0010`), còn lại `true` |
 | `merged_into_id` | `uuid` NULL | FK → `categories(global_id)` SET NULL (`1796600000000`). `CHK_categories_merge_not_self`; `CHK_categories_merged_is_inactive`: đã gộp thì `is_active = false` |
 | `merge_reason` | `varchar(500)` NULL | |
 
