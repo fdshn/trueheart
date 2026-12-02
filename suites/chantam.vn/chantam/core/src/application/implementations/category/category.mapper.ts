@@ -14,6 +14,7 @@ export function toCategoryDto(
     sortOrder: category.sortOrder,
     isActive: category.isActive,
     postTypes: category.postTypes,
+    isPhysical: category.isPhysical,
     children,
     // `detached` = cha không có trong tập dòng đọc được. Ở đường Admin điều đó
     // nghĩa là nhánh có vòng; ở đường công khai nghĩa là tổ tiên đã tắt. Cả hai

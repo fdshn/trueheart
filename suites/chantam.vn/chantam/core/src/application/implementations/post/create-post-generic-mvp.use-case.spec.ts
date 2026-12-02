@@ -68,6 +68,7 @@ function makeCategory(): ICategoryEntity {
     icon: null,
     sortOrder: 0,
     postTypes: [...GenericMvpPostTypes],
+    isPhysical: true,
     isActive: true,
     parentId: null,
     mergedIntoId: null,

@@ -36,6 +36,8 @@ export class CategoryEntity
       `ARRAY['OFFER', 'WANTED', 'CHARITY', 'CLASSIFIED', 'MERIT']::text[]`,
   })
   postTypes: PostTypes[];
+  @Column({ name: 'is_physical', type: 'boolean', default: true })
+  isPhysical: boolean;
   @Column({ name: 'merged_into_id', type: 'uuid', nullable: true })
   mergedIntoId: string | null;
   @Column({

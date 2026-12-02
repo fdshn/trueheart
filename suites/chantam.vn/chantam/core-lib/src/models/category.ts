@@ -10,6 +10,11 @@ export interface ICategory {
    * chẻ đôi.
    */
   postTypes: PostTypes[];
+  /**
+   * Vật thể (món đồ cầm nắm được) hay phi vật thể (công sức, dạy kèm, dịch vụ). Bài xin đồ ở
+   * danh mục phi vật thể không khai chất lượng tối thiểu (2026-12-02).
+   */
+  isPhysical: boolean;
   slug: string;
   icon: string | null;
   sortOrder: number;

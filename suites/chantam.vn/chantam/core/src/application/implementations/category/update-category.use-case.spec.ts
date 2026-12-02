@@ -247,3 +247,57 @@ describe('UpdateCategoryUseCase', () => {
     });
   });
 });
+
+describe('UpdateCategoryUseCase · cờ vật thể (2026-12-02)', () => {
+  const run = async (category: Record<string, unknown>) => {
+    const categories = {
+      findOneBy: jest.fn(async () => ({
+        globalId: CategoryId,
+        isActive: true,
+        isPhysical: false,
+      })),
+      update: jest.fn(async () => undefined),
+      findOneByOrFail: jest.fn(async () => ({
+        globalId: CategoryId,
+        name: 'Dạy kèm',
+        slug: 'day-kem',
+        icon: null,
+        sortOrder: 30,
+        isActive: true,
+        isPhysical: false,
+        postTypes: [],
+        parentId: null,
+      })),
+      isSlugTaken: jest.fn(async () => false),
+      countPostsInSubtree: jest.fn(async () => 0),
+      findAncestorChain: jest.fn(async () => []),
+      measureDepthAfterMove: jest.fn(async () => 1),
+    };
+    await new UpdateCategoryUseCase(
+      categories as never,
+      AdminConfig as never,
+    ).handle({
+      categoryId: CategoryId,
+      userId: 'u',
+      username: 'demo-admin',
+      category: category as never,
+    });
+    return categories;
+  };
+
+  it('không gửi isPhysical → giữ nguyên (không ghi khoá isPhysical)', async () => {
+    const categories = await run({ sortOrder: 5 });
+    expect(categories.update).toHaveBeenCalledWith(
+      { globalId: CategoryId },
+      expect.not.objectContaining({ isPhysical: expect.anything() }),
+    );
+  });
+
+  it('gửi true → đổi thành true', async () => {
+    const categories = await run({ isPhysical: true });
+    expect(categories.update).toHaveBeenCalledWith(
+      { globalId: CategoryId },
+      expect.objectContaining({ isPhysical: true }),
+    );
+  });
+});

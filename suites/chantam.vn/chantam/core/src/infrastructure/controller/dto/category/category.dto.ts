@@ -68,6 +68,14 @@ export class CreateCategoryDto implements ICreateCategoryDto {
   @IsEnum(PostTypes, { each: true })
   postTypes?: PostTypes[];
   @ApiPropertyOptional({
+    default: true,
+    description:
+      '`true` = vật thể (món đồ), `false` = phi vật thể (công sức, dạy kèm, dịch vụ). Bỏ trống = `true`. Bài Muốn xin ở danh mục phi vật thể không khai được `minimumCondition`.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  isPhysical?: boolean;
+  @ApiPropertyOptional({
     format: 'uuid',
     description: 'Danh mục cha. Bỏ trống là node gốc.',
   })
@@ -120,6 +128,13 @@ export class UpdateCategoryDto implements IUpdateCategoryDto {
   @ArrayNotEmpty()
   @IsEnum(PostTypes, { each: true })
   postTypes?: PostTypes[];
+  @ApiPropertyOptional({
+    description:
+      'Vật thể (`true`) / phi vật thể (`false`). Bỏ trống = giữ nguyên. Đổi cờ KHÔNG sửa bài đã đăng — chỉ áp cho lượt đăng/sửa bài sau đó.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  isPhysical?: boolean;
 }
 export class UpdateCategoryBodyDto implements IUpdateCategoryBodyDto {
   @ApiProperty({ type: () => UpdateCategoryDto })
@@ -140,6 +155,11 @@ export class CategoryDto implements ICategoryDto {
   @ApiProperty() isActive: boolean;
   @ApiProperty({ isArray: true, enum: GenericMvpPostTypes })
   postTypes: PostTypes[];
+  @ApiProperty({
+    description:
+      '`true` = vật thể (món đồ), `false` = phi vật thể (công sức, dịch vụ) — app ẩn ô chất lượng tối thiểu khi `false`.',
+  })
+  isPhysical: boolean;
   @ApiProperty({ type: () => [CategoryDto] }) children: ICategoryDto[];
 
   @ApiPropertyOptional({

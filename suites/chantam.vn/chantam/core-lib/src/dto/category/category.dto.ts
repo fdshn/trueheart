@@ -14,6 +14,11 @@ export interface ICategoryDto {
    * không đứt — client đọc trường này để biết node nào thật sự chọn được.
    */
   postTypes: PostTypes[];
+  /**
+   * Vật thể (món đồ cầm nắm được) hay phi vật thể (công sức, dạy kèm, dịch vụ). Bài xin đồ ở
+   * danh mục phi vật thể không khai chất lượng tối thiểu (2026-12-02).
+   */
+  isPhysical: boolean;
   children: ICategoryDto[];
   /**
    * `false` khi chính nó bật nhưng một TỔ TIÊN đã tắt.
@@ -58,6 +63,8 @@ export interface ICreateCategoryDto {
   parentId?: string;
   /** Bỏ trống thì danh mục dùng được cho mọi loại bài. */
   postTypes?: PostTypes[];
+  /** Bỏ trống = vật thể (`true`). */
+  isPhysical?: boolean;
 }
 export interface ICreateCategoryBodyDto {
   category: ICreateCategoryDto;
@@ -75,6 +82,8 @@ export interface IUpdateCategoryDto {
   parentId?: string | null;
   /** Thay TOÀN BỘ danh sách loại bài. Bỏ một loại còn bài dùng thì 409. */
   postTypes?: PostTypes[];
+  /** Bỏ trống = giữ nguyên. Đổi cờ KHÔNG sửa bài đã đăng. */
+  isPhysical?: boolean;
 }
 export interface IUpdateCategoryBodyDto {
   category: IUpdateCategoryDto;
