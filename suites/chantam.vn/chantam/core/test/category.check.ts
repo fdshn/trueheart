@@ -435,6 +435,15 @@ async function main(): Promise<void> {
       seeded?.is_physical === true,
       JSON.stringify(seeded),
     );
+    const [nonMaterial] = await dataSource.query(
+      `SELECT is_physical FROM categories WHERE global_id = $1`,
+      ['30000000-0000-4000-8000-000000000010'],
+    );
+    check(
+      'danh mục chuẩn "Phi vật chất" sau migration là phi vật thể',
+      nonMaterial?.is_physical === false,
+      JSON.stringify(nonMaterial),
+    );
     const nullPhysical = await dataSource
       .query(`UPDATE categories SET is_physical = NULL WHERE global_id = $1`, [
         BaseCategory,

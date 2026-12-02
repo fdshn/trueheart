@@ -188,6 +188,8 @@ export const SeedPosts: readonly ISeedPost[] = [
     lng: 105.8502,
     lat: 21.0058,
     isSos: true,
+    // Đúng các khoá `create-post` ghi cho WANTED; xe lăn cũ vẫn nhận (2026-12-02).
+    details: { requirements: null, availableDay: 30, minimumCondition: 'USED' },
   },
   {
     id: post(11),
@@ -328,6 +330,21 @@ export const SeedPosts: readonly ISeedPost[] = [
       negotiable: true,
     },
   },
+  // Bài xin ở danh mục PHI VẬT THỂ (2026-12-02): không có chất lượng tối thiểu — app ẩn ô này.
+  {
+    id: post(20),
+    authorId: Personas.newcomer,
+    type: 'WANTED',
+    status: 'PUBLISHED',
+    title: 'Cần người kèm Toán lớp 9 cuối tuần',
+    description:
+      'Em lớp 9 cần người kèm Toán ôn thi vào 10, mỗi tuần hai buổi. Bài xin ở danh mục phi vật thể.',
+    categoryId: Categories.intangible,
+    area: 'Thanh Xuân, Hà Nội',
+    lng: 105.8113,
+    lat: 20.9937,
+    details: { requirements: null, availableDay: 30, minimumCondition: null },
+  },
 ];
 
 /** Giao dịch, đúng một cái cho mỗi trạng thái sống được của `gift_transactions`. */
@@ -416,6 +433,17 @@ export async function seedGifting(ctx: ISeedContext): Promise<void> {
   const [auditTable] = await ctx.q<{ ready: boolean }>(
     `SELECT to_regclass('public.recipient_selection_audits') IS NOT NULL AS ready`,
   );
+
+  // Danh mục "Phi vật chất" là phi vật thể (2026-12-02). Rào cột: seed trên schema cũ bỏ qua.
+  const [physicalColumn] = await ctx.q<{ ready: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM information_schema.columns
+                     WHERE table_name = 'categories' AND column_name = 'is_physical') AS ready`,
+  );
+  if (physicalColumn?.ready)
+    await ctx.q(
+      `UPDATE categories SET is_physical = false WHERE global_id = $1`,
+      [Categories.intangible],
+    );
 
   for (const item of SeedPosts) {
     if (!knownStatuses.has(item.status)) continue;

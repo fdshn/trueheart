@@ -270,6 +270,32 @@ async function main(): Promise<void> {
       offersWithoutCondition.length === 0,
       JSON.stringify(offersWithoutCondition),
     );
+    // Danh mục vật thể / phi vật thể và chất lượng tối thiểu bài xin (2026-12-02): demo được ô
+    // chất lượng hiện/ẩn theo danh mục.
+    const [{ intangible }] = await q<{ intangible: number }>(
+      `SELECT count(*)::int AS intangible FROM categories
+        WHERE NOT is_physical AND is_active AND deleted_at IS NULL`,
+    );
+    check('có ít nhất một danh mục phi vật thể đang bật', intangible > 0);
+    const wantedWithMinimum = await q(
+      `SELECT p.global_id FROM posts p JOIN categories c ON c.global_id = p.category_id
+        WHERE p.post_type = 'WANTED' AND p.deleted_at IS NULL AND c.is_physical
+          AND p.details->>'minimumCondition' IN ('NEW', 'LIKE_NEW', 'USED')`,
+    );
+    check(
+      'có bài WANTED ở danh mục vật thể mang details.minimumCondition',
+      wantedWithMinimum.length > 0,
+    );
+    const intangibleWithMinimum = await q(
+      `SELECT p.global_id FROM posts p JOIN categories c ON c.global_id = p.category_id
+        WHERE p.post_type = 'WANTED' AND p.deleted_at IS NULL AND NOT c.is_physical
+          AND p.details->>'minimumCondition' IS NOT NULL`,
+    );
+    check(
+      'không bài WANTED nào ở danh mục phi vật thể mang minimumCondition',
+      intangibleWithMinimum.length === 0,
+      JSON.stringify(intangibleWithMinimum),
+    );
     // Mã mời sai định dạng thì DTO đăng ký từ chối trước khi tới nhóm: link mời demo
     // thành link chết mà không ai đoán ra vì sao (gặp 16/10 — mã seed dài 10 ký tự).
     const badInviteCodes = await q<{ invite_code: string }>(
