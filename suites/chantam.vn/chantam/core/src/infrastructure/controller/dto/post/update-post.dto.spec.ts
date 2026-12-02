@@ -57,4 +57,22 @@ describe('UpdatePostDto', () => {
         await validate(plainToInstance(UpdatePostDto, { requirements })),
       ).toHaveLength(0);
   });
+
+  it.each(['NEW', 'LIKE_NEW', 'USED', null])(
+    'nhận minimumCondition = %p (null = xoá)',
+    async (minimumCondition) => {
+      expect(
+        await validate(plainToInstance(UpdatePostDto, { minimumCondition })),
+      ).toHaveLength(0);
+    },
+  );
+
+  it.each(['NOT_APPLICABLE', 'BROKEN', 42])(
+    'từ chối minimumCondition = %p',
+    async (minimumCondition) => {
+      expect(
+        await validate(plainToInstance(UpdatePostDto, { minimumCondition })),
+      ).not.toHaveLength(0);
+    },
+  );
 });

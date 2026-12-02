@@ -144,7 +144,7 @@ function expectedDetails(postType: PostTypes): Record<string, unknown> {
 
   // Bài Muốn xin chỉ mang điều kiện nhận (15/11).
   if (postType === PostTypes.WANTED)
-    return { requirements: null, availableDay: 30 };
+    return { requirements: null, availableDay: 30, minimumCondition: null };
 
   if (postType === PostTypes.CLASSIFIED)
     return {

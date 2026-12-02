@@ -436,3 +436,81 @@ describe('UpdatePostUseCase · phí ship và availableDay (16/11)', () => {
     expect(posts.updateOwnedContent).not.toHaveBeenCalled();
   });
 });
+
+describe('UpdatePostUseCase · chất lượng tối thiểu bài Muốn xin (2026-12-02)', () => {
+  const update = (useCase: UpdatePostUseCase, post: Record<string, unknown>) =>
+    useCase.handle({ postId: PostId, userId: AuthorId, post } as never);
+  const wanted = (details: Record<string, unknown>) =>
+    setup({ postType: PostTypes.WANTED, details });
+  const savedDetails = (posts: ReturnType<typeof setup>['posts']) =>
+    posts.updateOwnedContent.mock.calls[0][0].changes.details;
+  const nonPhysical = {
+    isActive: true,
+    deletedAt: null,
+    postTypes: [] as PostTypes[],
+    isPhysical: false,
+  };
+
+  it('đổi sang danh mục phi vật thể (không gửi minimumCondition) → xoá minimumCondition', async () => {
+    const { useCase, posts, categories } = wanted({
+      requirements: null,
+      minimumCondition: 'NEW',
+    });
+    categories.findOneBy.mockResolvedValue(nonPhysical as never);
+    await update(useCase, { categoryId: 'danh-muc-moi' });
+    expect(savedDetails(posts)).toEqual({
+      requirements: null,
+      minimumCondition: null,
+    });
+  });
+
+  it('đổi sang danh mục phi vật thể + gửi NEW → 400, không lưu', async () => {
+    const { useCase, posts, categories } = wanted({ minimumCondition: null });
+    categories.findOneBy.mockResolvedValue(nonPhysical as never);
+    await expect(
+      update(useCase, { categoryId: 'danh-muc-moi', minimumCondition: 'NEW' }),
+    ).rejects.toThrow(ValidationFailedException);
+    expect(posts.updateOwnedContent).not.toHaveBeenCalled();
+  });
+
+  it('gửi null → xoá; gửi USED → ghi, giữ các khoá khác', async () => {
+    const first = wanted({ requirements: 'Cũ', minimumCondition: 'NEW' });
+    await update(first.useCase, { minimumCondition: null });
+    expect(savedDetails(first.posts)).toEqual({
+      requirements: 'Cũ',
+      minimumCondition: null,
+    });
+    const second = wanted({ requirements: 'Cũ', minimumCondition: null });
+    await update(second.useCase, { minimumCondition: 'USED' });
+    expect(savedDetails(second.posts)).toEqual({
+      requirements: 'Cũ',
+      minimumCondition: 'USED',
+    });
+  });
+
+  it('không gửi, giữ danh mục → details không bị đụng tới', async () => {
+    const { useCase, posts } = wanted({ minimumCondition: 'LIKE_NEW' });
+    await update(useCase, { title: 'Cần áo ấm' });
+    expect(savedDetails(posts)).toBeUndefined();
+  });
+
+  it('bài cũ không có khoá minimumCondition, sửa title → không lỗi, details giữ nguyên', async () => {
+    const { useCase, posts } = wanted({ requirements: 'Cũ' });
+    await update(useCase, { title: 'Cần chăn bông' });
+    expect(savedDetails(posts)).toBeUndefined();
+  });
+
+  it('bài OFFER gửi minimumCondition → 400', async () => {
+    const { useCase } = setup();
+    await expect(update(useCase, { minimumCondition: 'USED' })).rejects.toThrow(
+      'minimumCondition chỉ áp dụng cho bài WANTED',
+    );
+  });
+
+  it('gửi NOT_APPLICABLE → 400', async () => {
+    const { useCase } = wanted({});
+    await expect(
+      update(useCase, { minimumCondition: 'NOT_APPLICABLE' }),
+    ).rejects.toThrow(ValidationFailedException);
+  });
+});

@@ -19,6 +19,8 @@ import {
   MaxShippingFee,
   MaxWantedAvailableDays,
   MinWantedAvailableDays,
+  WantedMinimumCondition,
+  WantedMinimumConditions,
 } from '@chantam.vn/chantam.core-lib/models';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
@@ -26,6 +28,7 @@ import {
   IsBoolean,
   IsDefined,
   IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -98,6 +101,16 @@ export class CreatePostDto implements ICreatePostDto {
   @IsString()
   @MaxLength(MaxPostRequirementsLength)
   requirements?: string | null;
+
+  @ApiPropertyOptional({
+    enum: WantedMinimumConditions,
+    nullable: true,
+    description:
+      'Chất lượng tối thiểu người xin chấp nhận (NEW > LIKE_NEW > USED). Chỉ bài WANTED ở danh mục vật thể (`category.isPhysical`) — loại bài khác hoặc danh mục phi vật thể gửi giá trị bị 400. Bỏ trống/`null` = không yêu cầu. Đọc lại ở `post.details.minimumCondition`.',
+  })
+  @IsOptional()
+  @IsIn(WantedMinimumConditions)
+  minimumCondition?: WantedMinimumCondition | null;
 
   @ApiPropertyOptional({
     minimum: 0,

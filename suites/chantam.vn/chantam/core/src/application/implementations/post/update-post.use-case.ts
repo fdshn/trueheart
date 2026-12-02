@@ -34,6 +34,7 @@ import {
 import { definedProps } from '@chantam/service.common-lib/utils';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { RequestLifecycleNotifier } from '../gift-request/request-lifecycle.notifier';
+import { assertWantedMinimumCondition } from './wanted-minimum-condition';
 
 /**
  * Sửa bài của chính mình.
@@ -79,10 +80,11 @@ export class UpdatePostUseCase implements IUpdatePostUseCase {
     assertEditablePost(post);
 
     const input = command.post;
-    if (
-      input.categoryId !== undefined &&
-      input.categoryId !== post.categoryId
-    ) {
+    // Cờ vật thể của danh mục bài sẽ nằm ở SAU lượt sửa (2026-12-02). `undefined` = chưa đọc.
+    let targetCategoryIsPhysical: boolean | undefined;
+    const categoryChanged =
+      input.categoryId !== undefined && input.categoryId !== post.categoryId;
+    if (categoryChanged && input.categoryId !== undefined) {
       const category = await this.categoryRepository.findOneBy({
         globalId: input.categoryId,
       });
@@ -98,6 +100,7 @@ export class UpdatePostUseCase implements IUpdatePostUseCase {
       // trường đó — loại bài là bất biến sau khi tạo. Đọc từ `input` sẽ là `undefined`
       // vĩnh viễn, tức một phép kiểm trông như có mà không bao giờ chặn gì.
       assertPostTypeAllowed(category, post.postType);
+      targetCategoryIsPhysical = category.isPhysical !== false;
     }
     if (input.isSos === true && !post.isSos) {
       const capability = await this.entitlementRepository.getCapability(
@@ -138,6 +141,31 @@ export class UpdatePostUseCase implements IUpdatePostUseCase {
     // `undefined` = không gửi = không đổi; `null` hoặc chuỗi trắng = xoá.
     const requirements = normalizePostRequirements(input.requirements);
 
+    // Chất lượng tối thiểu (2026-12-02): `undefined` giữ nguyên, `null` xoá. Gửi giá trị mà
+    // không đổi danh mục thì phải đọc cờ của danh mục hiện tại.
+    if (
+      input.minimumCondition != null &&
+      post.postType === PostTypes.WANTED &&
+      targetCategoryIsPhysical === undefined
+    ) {
+      const current = await this.categoryRepository.findOneBy({
+        globalId: post.categoryId,
+      });
+      targetCategoryIsPhysical = current?.isPhysical !== false;
+    }
+    assertWantedMinimumCondition(
+      post.postType,
+      input.minimumCondition,
+      targetCategoryIsPhysical,
+    );
+    // Chuyển bài WANTED sang danh mục phi vật thể thì mức tối thiểu cũ hết nghĩa — đặt `null`.
+    const minimumCondition =
+      post.postType === PostTypes.WANTED &&
+      categoryChanged &&
+      targetCategoryIsPhysical === false
+        ? null
+        : input.minimumCondition;
+
     const deliveryMethod =
       input.deliveryMethod === undefined
         ? post.deliveryMethod
@@ -176,7 +204,8 @@ export class UpdatePostUseCase implements IUpdatePostUseCase {
       // khai, còn bỏ trống trường là "không đổi". Gộp hai thứ đó làm người bán
       // không có cách nào rút lại một giá tham khảo gõ sai.
       input.marketPrice !== undefined ||
-      requirements !== undefined;
+      requirements !== undefined ||
+      minimumCondition !== undefined;
 
     const updated = await this.postRepository.updateOwnedContent({
       postId: command.postId,
@@ -228,6 +257,7 @@ export class UpdatePostUseCase implements IUpdatePostUseCase {
                 ? {}
                 : { estimatedValue: command.post.estimatedValue }),
               ...(requirements === undefined ? {} : { requirements }),
+              ...(minimumCondition === undefined ? {} : { minimumCondition }),
             },
       }),
     });

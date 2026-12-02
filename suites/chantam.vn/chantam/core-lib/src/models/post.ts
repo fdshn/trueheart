@@ -2,6 +2,7 @@ import { IGeoPoint } from '@chantam/service.persistency-lib/geo';
 import {
   CharityTransferStatuses,
   DeliveryMethods,
+  GiftPostConditions,
   GiftPostStatuses,
   PostSelectionModes,
   PostTypes,
@@ -72,6 +73,17 @@ export interface IPost {
  * `details.requirements`, cùng chỗ với các trường riêng theo loại bài khác.
  */
 export const MaxPostRequirementsLength = 500;
+
+/**
+ * Chất lượng tối thiểu người xin chấp nhận (2026-12-02), thứ tự `NEW` > `LIKE_NEW` > `USED`.
+ * Chỉ bài `WANTED` ở danh mục vật thể. Lưu ở `details.minimumCondition`; `null` = không yêu cầu.
+ */
+export const WantedMinimumConditions = [
+  GiftPostConditions.NEW,
+  GiftPostConditions.LIKE_NEW,
+  GiftPostConditions.USED,
+] as const;
+export type WantedMinimumCondition = (typeof WantedMinimumConditions)[number];
 
 /** Chỉ bài Muốn cho và Muốn xin mang `requirements`. */
 export const PostTypesWithRequirements: readonly PostTypes[] = [
