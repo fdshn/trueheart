@@ -17,7 +17,9 @@ describe('CreatePostBodyDto Generic MVP', () => {
         post: { ...common, postType: 'WANTED', unit: 12 },
       }),
     );
-    expect(errors[0]?.children?.map((error) => error.property)).toContain('unit');
+    expect(errors[0]?.children?.map((error) => error.property)).toContain(
+      'unit',
+    );
   });
 
   it.each(['OFFER', 'WANTED', 'CHARITY', 'CLASSIFIED', 'MERIT'])(
