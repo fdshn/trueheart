@@ -84,6 +84,7 @@ function makeCommand(postType: PostTypes) {
     userId: UserId,
     post: {
       postType,
+      unit: 'cân',
       title: 'Bài đăng canonical dùng chung',
       description: 'Mô tả đủ dài cho Generic MVP của mọi loại bài đăng.',
       categoryId: CategoryId,
@@ -205,6 +206,7 @@ describe('CreatePostUseCase Generic MVP', () => {
           authorId: UserId,
           postType,
           status: GiftPostStatuses.PUBLISHED,
+          unit: 'cân',
           details: expectedDetails(postType),
           totalQuantity: postType === PostTypes.OFFER ? 2 : 1,
           remainingQuantity: postType === PostTypes.OFFER ? 2 : 1,

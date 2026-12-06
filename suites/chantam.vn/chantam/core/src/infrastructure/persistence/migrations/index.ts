@@ -164,3 +164,4 @@ export * from './1804400000000-CharityChangeRequests';
 export * from './1804500000000-PointLedgerBonusPercent';
 export * from './1804600000000-CharityMoneyPledges';
 export * from './1804700000000-CategoryIsPhysical';
+export * from './1804800000000-PostUnit';
