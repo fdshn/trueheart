@@ -148,6 +148,7 @@ export interface IAdminPostSummary {
   readonly description: string;
   readonly areaLabel: string;
   readonly status: string;
+  readonly unit?: string | null;
   readonly totalQuantity: number;
   readonly remainingQuantity: number;
   readonly details: Record<string, unknown>;

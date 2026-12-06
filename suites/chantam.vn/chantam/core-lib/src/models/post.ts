@@ -17,6 +17,7 @@ export interface IPost {
   location: IGeoPoint;
   areaLabel: string;
   status: GiftPostStatuses;
+  unit?: string | null;
   totalQuantity: number;
   remainingQuantity: number;
   details: Record<string, unknown>;

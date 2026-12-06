@@ -417,6 +417,8 @@ món quà thành món hàng ngay trên giao diện), và `estimatedValue` không
 Mặc định `negotiable = false` vì hiểu im lặng thành "có thương lượng" là hứa hộ người bán
 một điều họ không nói.
 
+`post.unit` là chuỗi không bắt buộc cho cả 5 loại bài (ví dụ `"cái"`, `"chiếc"`, `"bộ"`, `"cân"`). API trả nguyên văn ở `post.unit`; bài không khai đơn vị trả `null`. Trường này không thay đổi cách tính số lượng hay tồn kho.
+
 `totalQuantity` chỉ có nghĩa với `OFFER`; các loại khác bị ép về 1.
 
 **`requirements` — điều kiện cho/nhận (15/11).** Chuỗi tự do người đăng ghi, ví dụ "Ưu tiên

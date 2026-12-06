@@ -68,6 +68,10 @@ export class PostEntity
   @Column({ type: 'enum', enum: GiftPostStatuses })
   status: GiftPostStatuses;
 
+  @ApiProperty({ type: String, nullable: true })
+  @Column({ type: 'text', nullable: true })
+  unit: string | null;
+
   @ApiProperty()
   @Column({ name: 'total_quantity', type: 'int' })
   totalQuantity: number;
