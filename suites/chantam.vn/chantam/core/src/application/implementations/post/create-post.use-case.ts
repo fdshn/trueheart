@@ -300,6 +300,7 @@ export class CreatePostUseCase implements ICreatePostUseCase {
         status: GiftPostStatuses.PUBLISHED,
         totalQuantity,
         remainingQuantity: totalQuantity,
+        unit: post.unit ?? null,
         details: buildPostDetails(post),
         // `OFFER`: 37 ngày (7 xét + 30 mở rộng, CHỐT-10). `WANTED`: `availableDay` ngày.
         // Loại khác giữ 3 tháng của CHỐT-05/07.

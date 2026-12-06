@@ -84,6 +84,7 @@ export class AdminPostSummaryDto implements IAdminPostSummary {
   @ApiProperty() description: string;
   @ApiProperty() areaLabel: string;
   @ApiProperty({ enum: GiftPostStatuses }) status: string;
+  @ApiProperty({ type: String, nullable: true }) unit: string | null;
   @ApiProperty() totalQuantity: number;
   @ApiProperty() remainingQuantity: number;
   @ApiProperty({ type: 'object', additionalProperties: true })

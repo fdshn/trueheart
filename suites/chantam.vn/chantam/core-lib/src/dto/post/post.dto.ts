@@ -40,6 +40,8 @@ export interface IPostFeedInteractionDto {
 }
 
 export interface ICreatePostCommonDto {
+  /** Đơn vị tính tự do, ví dụ cái, chiếc, bộ, cân. */
+  unit?: string;
   postType: GenericMvpPostType;
   title: string;
   description: string;

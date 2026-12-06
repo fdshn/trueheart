@@ -51,6 +51,11 @@ const MaxEstimatedValue = 1_000_000_000;
 const MaxPrice = MaxClassifiedPrice;
 
 export class CreatePostDto implements ICreatePostDto {
+  @ApiPropertyOptional({ type: String, example: 'cân' })
+  @ValidateIf((_post, value) => value !== undefined)
+  @IsString()
+  unit?: string;
+
   @ApiProperty({ enum: GenericMvpPostTypes })
   @IsEnum(GenericMvpPostTypes)
   postType: PostTypes;

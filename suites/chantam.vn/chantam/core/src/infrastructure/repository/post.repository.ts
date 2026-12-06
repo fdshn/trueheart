@@ -112,6 +112,7 @@ interface IAdminPostRow {
   description: string;
   area_label: string;
   status: string;
+  unit: string | null;
   total_quantity: number;
   remaining_quantity: number;
   details: Record<string, unknown>;
@@ -550,7 +551,7 @@ export class PostRepository
                author.username AS author_username,
                author.full_name AS author_full_name,
                post.category_id, post.title, post.description, post.area_label,
-               post.status, post.total_quantity, post.remaining_quantity,
+               post.status, post.unit, post.total_quantity, post.remaining_quantity,
                post.details, post.expires_at, post.created_at, post.updated_at,
                post.charity_transfer_status, post.charity_transfer_requested_at,
                post.charity_transfer_note,
@@ -592,7 +593,7 @@ export class PostRepository
                author.username AS author_username,
                author.full_name AS author_full_name,
                post.category_id, post.title, post.description, post.area_label,
-               post.status, post.total_quantity, post.remaining_quantity,
+               post.status, post.unit, post.total_quantity, post.remaining_quantity,
                post.details, post.expires_at, post.created_at, post.updated_at,
                post.charity_transfer_status, post.charity_transfer_requested_at,
                post.charity_transfer_note,
@@ -679,6 +680,7 @@ export class PostRepository
       description: row.description,
       areaLabel: row.area_label,
       status: row.status,
+      unit: row.unit,
       totalQuantity: Number(row.total_quantity),
       remainingQuantity: Number(row.remaining_quantity),
       details: row.details ?? {},

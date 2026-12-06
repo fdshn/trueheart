@@ -11,6 +11,15 @@ const common = {
 };
 
 describe('CreatePostBodyDto Generic MVP', () => {
+  it('rejects a numeric post.unit', async () => {
+    const errors = await validate(
+      plainToInstance(CreatePostBodyDto, {
+        post: { ...common, postType: 'WANTED', unit: 12 },
+      }),
+    );
+    expect(errors[0]?.children?.map((error) => error.property)).toContain('unit');
+  });
+
   it.each(['OFFER', 'WANTED', 'CHARITY', 'CLASSIFIED', 'MERIT'])(
     'accepts Generic MVP post type %s',
     async (postType) => {
