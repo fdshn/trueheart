@@ -1,6 +1,7 @@
 import {
   EmailAlreadyUsedException,
   InvalidEmailFormatException,
+  LocationConsentRequiredException,
 } from '@/domain/exceptions';
 import { OnboardingTaskEvidenceTypes } from '@chantam.vn/chantam.core-lib/consts';
 import { ValidationFailedException } from '@chantam/service.common-lib/exception';
@@ -341,5 +342,84 @@ describe('UpdateOwnProfileUseCase', () => {
         profile: { avatarKey: 'users/x/avatars/a.jpg' },
       }),
     ).rejects.not.toBeInstanceOf(ValidationFailedException);
+  });
+});
+
+describe('UpdateOwnProfileUseCase — vị trí mặc định cần đồng ý LOCATION', () => {
+  const Hanoi = { lat: 21.028, lng: 105.835 };
+
+  function build(consented: boolean | 'missing') {
+    const repository = makeRepository(makeUser({ defaultLocation: null }));
+    const consents = {
+      hasEffectiveConsent: jest.fn(async () => consented === true),
+    };
+    const useCase = new UpdateOwnProfileUseCase(
+      repository as never,
+      makeStorage() as never,
+      makeEvidence() as never,
+      () => new Date('2026-12-08T00:00:00Z'),
+      undefined,
+      consented === 'missing' ? undefined : (consents as never),
+    );
+    return { repository, consents, useCase };
+  }
+
+  it('chưa đồng ý thì không lưu được vị trí', async () => {
+    const { useCase, repository, consents } = build(false);
+
+    await expect(
+      useCase.handle({ userId: UserId, profile: { defaultLocation: Hanoi } }),
+    ).rejects.toBeInstanceOf(LocationConsentRequiredException);
+    expect(consents.hasEffectiveConsent).toHaveBeenCalledWith(
+      UserId,
+      'LOCATION',
+    );
+    expect(repository.update).not.toHaveBeenCalled();
+  });
+
+  it('đã đồng ý thì lưu bình thường', async () => {
+    const { useCase, repository } = build(true);
+
+    await useCase.handle({
+      userId: UserId,
+      profile: { defaultLocation: Hanoi },
+    });
+
+    expect(repository.update).toHaveBeenCalledWith(
+      { globalId: UserId },
+      expect.objectContaining({ defaultLocation: Hanoi }),
+    );
+  });
+
+  it('xoá vị trí (null) luôn được, không cần đồng ý', async () => {
+    const { useCase, repository, consents } = build(false);
+
+    await useCase.handle({
+      userId: UserId,
+      profile: { defaultLocation: null },
+    });
+
+    expect(consents.hasEffectiveConsent).not.toHaveBeenCalled();
+    expect(repository.update).toHaveBeenCalledWith(
+      { globalId: UserId },
+      { defaultLocation: null },
+    );
+  });
+
+  it('không gửi vị trí thì không hỏi đồng ý', async () => {
+    const { useCase, consents } = build(false);
+
+    await useCase.handle({ userId: UserId, profile: { fullName: 'Tên Mới' } });
+
+    expect(consents.hasEffectiveConsent).not.toHaveBeenCalled();
+  });
+
+  it('thiếu nguồn đồng ý thì CHẶN, không lặng lẽ cho lưu', async () => {
+    const { useCase, repository } = build('missing');
+
+    await expect(
+      useCase.handle({ userId: UserId, profile: { defaultLocation: Hanoi } }),
+    ).rejects.toBeInstanceOf(LocationConsentRequiredException);
+    expect(repository.update).not.toHaveBeenCalled();
   });
 });
