@@ -1,4 +1,9 @@
-import { GroupInviteInvalidException } from '@/domain/exceptions';
+import {
+  ConsentDocumentNotFoundException,
+  ConsentDocumentOutdatedException,
+  ConsentRequiredException,
+  GroupInviteInvalidException,
+} from '@/domain/exceptions';
 import { IPasswordService } from '@chantam/service.auth-lib';
 import { ValidationFailedException } from '@chantam/service.common-lib/exception';
 import { RegisterUserUseCase } from './register-user.use-case';
@@ -11,7 +16,19 @@ const Registration = {
   confirmPassword: 'Password123',
   deviceId: 'device-1',
   referralCode: 'UNKNOWN000',
+  consents: [{ documentId: 't1', granted: true }],
 };
+
+const ConsentDocuments = [
+  { documentId: 't1', purpose: 'TERMS_AND_PRIVACY', status: 'PUBLISHED' },
+  { documentId: 'l1', purpose: 'LOCATION', status: 'PUBLISHED' },
+  {
+    documentId: 'p1',
+    purpose: 'PROMOTIONAL_NOTIFICATIONS',
+    status: 'PUBLISHED',
+  },
+  { documentId: 't0', purpose: 'TERMS_AND_PRIVACY', status: 'RETIRED' },
+];
 
 function buildUseCase(options: { inviteRejected?: boolean } = {}) {
   const users = {
@@ -55,6 +72,15 @@ function buildUseCase(options: { inviteRejected?: boolean } = {}) {
     // `hashSignupFingerprint` mo ta cho may dev chua cam gi.
     security: { phoneHashPepper: '' },
   };
+  const consents = {
+    findPublished: jest.fn(async () =>
+      ConsentDocuments.filter((doc) => doc.status === 'PUBLISHED'),
+    ),
+    findDocument: jest.fn(
+      async (id: string) =>
+        ConsentDocuments.find((doc) => doc.documentId === id) ?? null,
+    ),
+  };
   return {
     users,
     sessions,
@@ -65,6 +91,7 @@ function buildUseCase(options: { inviteRejected?: boolean } = {}) {
       sessions as never,
       requestThrottle as never,
       config as never,
+      consents as never,
     ),
   };
 }
@@ -204,5 +231,86 @@ describe('RegisterUserUseCase — trần theo nguồn gọi', () => {
       key: ClientIp,
       windowSeconds: 3600,
     });
+  });
+});
+
+describe('RegisterUserUseCase đồng ý điều khoản', () => {
+  async function register(
+    consents: { documentId: string; granted: boolean }[],
+  ) {
+    const built = buildUseCase();
+    const outcome = built.useCase.handle({
+      registration: { ...Registration, consents },
+      clientIp: ClientIp,
+    });
+    return { ...built, outcome };
+  }
+
+  it('thiếu điều khoản bắt buộc thì không tạo tài khoản', async () => {
+    const { outcome, users } = await register([
+      { documentId: 'l1', granted: true },
+    ]);
+
+    await expect(outcome).rejects.toBeInstanceOf(ConsentRequiredException);
+    expect(users.createWithReferral).not.toHaveBeenCalled();
+  });
+
+  it('gửi điều khoản nhưng granted:false cũng là chưa đồng ý', async () => {
+    const { outcome, users } = await register([
+      { documentId: 't1', granted: false },
+    ]);
+
+    await expect(outcome).rejects.toBeInstanceOf(ConsentRequiredException);
+    expect(users.createWithReferral).not.toHaveBeenCalled();
+  });
+
+  it('văn bản đã có phiên bản mới thì 409 để app tải lại', async () => {
+    const { outcome, users } = await register([
+      { documentId: 't0', granted: true },
+    ]);
+
+    await expect(outcome).rejects.toBeInstanceOf(
+      ConsentDocumentOutdatedException,
+    );
+    expect(users.createWithReferral).not.toHaveBeenCalled();
+  });
+
+  it('văn bản không tồn tại thì 404', async () => {
+    const { outcome } = await register([
+      { documentId: 't1', granted: true },
+      { documentId: 'nope', granted: true },
+    ]);
+
+    await expect(outcome).rejects.toBeInstanceOf(
+      ConsentDocumentNotFoundException,
+    );
+  });
+
+  it('một mục đích gửi hai lần thì 400', async () => {
+    const { outcome, users } = await register([
+      { documentId: 't1', granted: true },
+      { documentId: 't1', granted: true },
+    ]);
+
+    await expect(outcome).rejects.toBeInstanceOf(ValidationFailedException);
+    expect(users.createWithReferral).not.toHaveBeenCalled();
+  });
+
+  it('chỉ chuyển xuống các mục ĐÃ đồng ý — không tick là không đồng ý', async () => {
+    const { outcome, users } = await register([
+      { documentId: 't1', granted: true },
+      { documentId: 'l1', granted: true },
+      { documentId: 'p1', granted: false },
+    ]);
+    await outcome;
+
+    expect(users.createWithReferral).toHaveBeenCalledWith(
+      expect.objectContaining({
+        consents: [
+          { documentId: 't1', purpose: 'TERMS_AND_PRIVACY' },
+          { documentId: 'l1', purpose: 'LOCATION' },
+        ],
+      }),
+    );
   });
 });

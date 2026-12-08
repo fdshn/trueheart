@@ -17,10 +17,14 @@ import { resolveAllEntities } from '@chantam/service.persistency-lib';
 import { config as loadEnvFile } from 'dotenv';
 import { createHash } from 'node:crypto';
 import { DataSource } from 'typeorm';
-import { ConsentDocumentNotDraftException } from '../src/domain/exceptions';
+import {
+  ConsentDocumentNotDraftException,
+  ConsentDocumentOutdatedException,
+} from '../src/domain/exceptions';
 import * as entities from '../src/infrastructure/entity';
 import * as migrations from '../src/infrastructure/persistence/migrations';
 import { ConsentRepository } from '../src/infrastructure/repository/consent.repository';
+import { UserRepository } from '../src/infrastructure/repository/user.repository';
 
 loadEnvFile({ path: '.env.local' });
 loadEnvFile();
@@ -438,6 +442,64 @@ async function main(): Promise<void> {
         ) &&
         !('ipHash' in history[0]),
     );
+
+    console.log('\nC. Đăng ký');
+    const users = new UserRepository(
+      entities.UserEntity as never,
+      dataSource.manager,
+    );
+    // B4 đã công bố TERMS v2: `draft` là bản hiện hành, `terms` (v1) đã RETIRED.
+    await users.createWithReferral({
+      globalId: userId(10),
+      username: 'dangkymoi',
+      passwordHash: 'x',
+      signupIpHash: 'ip-hash',
+      signupDeviceHash: 'device-hash',
+      consents: [
+        { documentId: draft.documentId, purpose: 'TERMS_AND_PRIVACY' },
+      ],
+    });
+    const registered = await dataSource.query<
+      { source: string; ip_hash: string | null; device_hash: string | null }[]
+    >(
+      `SELECT source, ip_hash, device_hash FROM user_consents WHERE user_id = $1`,
+      [userId(10)],
+    );
+    check(
+      'C1 đăng ký ghi một dòng REGISTRATION kèm băm IP/thiết bị',
+      registered.length === 1 &&
+        registered[0].source === 'REGISTRATION' &&
+        registered[0].ip_hash === 'ip-hash' &&
+        registered[0].device_hash === 'device-hash',
+      JSON.stringify(registered),
+    );
+
+    try {
+      await users.createWithReferral({
+        globalId: userId(11),
+        username: 'dangkymuon',
+        passwordHash: 'x',
+        consents: [
+          { documentId: terms.global_id, purpose: 'TERMS_AND_PRIVACY' },
+        ],
+      });
+      check(
+        'C2 văn bản vừa bị thay thì không đăng ký được',
+        false,
+        'không ném',
+      );
+    } catch (error) {
+      check(
+        'C2 văn bản vừa bị thay thì không đăng ký được',
+        error instanceof ConsentDocumentOutdatedException,
+        String(error),
+      );
+    }
+    const [orphan] = await dataSource.query<{ total: string }[]>(
+      `SELECT count(*)::text AS total FROM users WHERE global_id = $1`,
+      [userId(11)],
+    );
+    check('C2 và không còn tài khoản nào sót lại', orphan.total === '0');
   } finally {
     for (const source of opened.reverse())
       if (source.isInitialized) await source.destroy();

@@ -3,11 +3,21 @@ import {
   IRegisterUserResult,
   IRegisterUserUseCase,
 } from '@/application/contracts/auth';
-import { UsernameTakenException } from '@/domain/exceptions';
+import {
+  ConsentDocumentNotFoundException,
+  ConsentDocumentOutdatedException,
+  ConsentRequiredException,
+  UsernameTakenException,
+} from '@/domain/exceptions';
 import { IConfig } from '@/domain/ports/config';
-import { IUserRepository } from '@/domain/ports/repository';
+import { IConsentRepository, IUserRepository } from '@/domain/ports/repository';
 import { IRequestThrottle } from '@/domain/ports/security';
 import { hashSignupFingerprint } from '@/infrastructure/security/signup-fingerprint';
+import { IConsentChoiceDto } from '@chantam.vn/chantam.core-lib/dto';
+import {
+  ConsentPurpose,
+  RequiredConsentPurposes,
+} from '@chantam.vn/chantam.core-lib/models';
 import { UserId } from '@chantam.vn/chantam.core-lib/values';
 import { IPasswordService } from '@chantam/service.auth-lib';
 import { ValidationFailedException } from '@chantam/service.common-lib/exception';
@@ -26,7 +36,52 @@ export class RegisterUserUseCase implements IRegisterUserUseCase {
     private readonly requestThrottle: IRequestThrottle,
     @Inject(IConfig)
     private readonly config: IConfig,
+    @Inject(IConsentRepository)
+    private readonly consents: IConsentRepository,
   ) {}
+
+  /**
+   * Kiểm danh sách đồng ý TRƯỚC khi tạo gì cả, trả về các mục đã đồng ý.
+   *
+   * Không có cách hợp pháp nào tạo tài khoản mà thiếu đồng ý bắt buộc, nên app cũ không gửi
+   * `consents` thì đăng ký thất bại — chủ ý, xem spec §6.3. Repository còn kiểm lại văn bản
+   * vẫn đang công bố NGAY TRONG transaction tạo tài khoản: công bố bản mới chen vào giữa hai
+   * bước thì cả tài khoản rollback.
+   */
+  private async resolveConsents(
+    choices: readonly IConsentChoiceDto[] | undefined,
+  ): Promise<{ documentId: string; purpose: ConsentPurpose }[]> {
+    const published = await this.consents.findPublished();
+    const granted: { documentId: string; purpose: ConsentPurpose }[] = [];
+    const seen = new Set<ConsentPurpose>();
+
+    for (const choice of choices ?? []) {
+      const current = published.find(
+        (doc) => doc.documentId === choice.documentId,
+      );
+      if (!current) {
+        if (await this.consents.findDocument(choice.documentId))
+          throw new ConsentDocumentOutdatedException();
+        throw new ConsentDocumentNotFoundException();
+      }
+      if (seen.has(current.purpose))
+        throw new ValidationFailedException([
+          'consents: mỗi mục đích chỉ gửi một lần',
+        ]);
+      seen.add(current.purpose);
+      if (choice.granted)
+        granted.push({
+          documentId: current.documentId,
+          purpose: current.purpose,
+        });
+    }
+
+    const missing = RequiredConsentPurposes.filter(
+      (purpose) => !granted.some((consent) => consent.purpose === purpose),
+    );
+    if (missing.length > 0) throw new ConsentRequiredException();
+    return granted;
+  }
 
   public async handle(
     command: IRegisterUserCommand,
@@ -45,6 +100,8 @@ export class RegisterUserUseCase implements IRegisterUserUseCase {
         'inviteCode và groupInviteToken là cùng một mã mời — gửi một trong hai',
       ]);
     const groupInviteCode = legacyCode ?? srsCode;
+
+    const consents = await this.resolveConsents(registration.consents);
 
     // Trần theo nguồn gọi. Tài khoản mới ĐẺ RA ĐIỂM qua referral và affiliate,
     // nên tạo hàng loạt không chỉ là rác mà là một đường gian lận.
@@ -67,6 +124,7 @@ export class RegisterUserUseCase implements IRegisterUserUseCase {
       // Referral và mã mời nhóm kiểm ĐỘC LẬP: referral sai thì vẫn đăng ký (không
       // để lộ mã nào có thật), mã mời sai thì không — xem repository.
       groupInviteCode,
+      consents,
       // Dấu vết đăng ký, ghi cùng lúc tạo quan hệ giới thiệu. Trigger coi hai cột
       // này là bất biến, nên đây là lần duy nhất ghi được.
       //
