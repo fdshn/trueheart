@@ -86,6 +86,8 @@ const ExpectedPublicRoutes = [
   'GET /leaderboards/months',
   'GET /merit-units',
   'GET /merit-units/:idOrSlug',
+  // Điều khoản sử dụng dữ liệu — app hiện TRƯỚC khi có tài khoản để người dùng đồng ý.
+  'GET /consent-documents/current',
   'GET /banners',
   // Đếm lượt bấm banner tài trợ — có cả khách chưa đăng nhập.
   'POST /banners/:id/click',

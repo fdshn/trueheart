@@ -1,4 +1,7 @@
-import { GroupInviteInvalidException } from '@/domain/exceptions';
+import {
+  ConsentDocumentOutdatedException,
+  GroupInviteInvalidException,
+} from '@/domain/exceptions';
 import {
   ICreateUserWithReferralParams,
   ICreateUserWithReferralResult,
@@ -102,6 +105,31 @@ export class UserRepository
       if (lastError !== undefined) throw lastError;
       if (inserted.length === 0)
         return { user: null, referralApplied: false, joinedGroupId: null };
+
+      // Sổ đồng ý ghi CÙNG transaction với tài khoản, và chỉ nhận văn bản còn `PUBLISHED`
+      // ngay lúc này: Admin công bố bản mới chen giữa bước kiểm của use case và bước ghi thì
+      // số dòng chèn được ít hơn số gửi — ném và rollback cả tài khoản, app tải lại điều khoản.
+      const consents = params.consents ?? [];
+      if (consents.length > 0) {
+        const recorded = await manager.query<{ id: string }[]>(
+          `
+            INSERT INTO user_consents
+              (user_id, document_id, purpose, decision, source, ip_hash, device_hash)
+            SELECT $1, doc.global_id, doc.purpose, 'GRANTED', 'REGISTRATION', $3, $4
+            FROM consent_documents doc
+            WHERE doc.global_id = ANY($2::uuid[]) AND doc.status = 'PUBLISHED'
+            RETURNING id
+          `,
+          [
+            params.globalId,
+            consents.map((consent) => consent.documentId),
+            params.signupIpHash ?? null,
+            params.signupDeviceHash ?? null,
+          ],
+        );
+        if (recorded.length !== consents.length)
+          throw new ConsentDocumentOutdatedException();
+      }
 
       let referralApplied = false;
       if (params.referralCode) {

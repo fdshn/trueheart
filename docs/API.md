@@ -179,7 +179,7 @@ thấy đúng chỗ mình đã ghim thì mới sửa cho khớp được.
 
 | Method | Đường dẫn | Quyền | Mô tả |
 | --- | --- | --- | --- |
-| `POST` | `/auth/register` | Công khai | Đăng ký bằng username + mật khẩu, không cần email/SĐT. Đăng ký xong tự đăng nhập, trả luôn cặp token |
+| `POST` | `/auth/register` | Công khai | Đăng ký bằng username + mật khẩu, không cần email/SĐT. **Bắt buộc `consents`** (mục 22). Đăng ký xong tự đăng nhập, trả luôn cặp token |
 | `POST` | `/auth/login` | Công khai | Định danh là username, email hoặc SĐT đã bổ sung |
 | `POST` | `/auth/refresh` | Công khai | Refresh token cũ bị thu hồi ngay, trả cặp hoàn toàn mới |
 | `POST` | `/auth/logout` | Bearer | Thu hồi phiên và xoá FCM token của thiết bị đó |
@@ -227,6 +227,10 @@ thấy đúng chỗ mình đã ghim thì mới sửa cho khớp được.
   username** để không ai đăng ký lại đúng tên đó mà mạo danh trong lịch sử cũ. Thứ tự quan
   trọng: kiểm giao dịch dở dang **trước** khi thu hồi token.
 - `GET /auth/me` **không truy vấn database** — dùng để client kiểm tra token còn sống.
+- `POST /auth/register` **bắt buộc** `registration.consents` (08/12/2026): phải có
+  `TERMS_AND_PRIVACY` với `granted: true`, nếu không thì `400 CONSENT_REQUIRED` và không tài
+  khoản nào được tạo. App cũ không gửi trường này sẽ **không đăng ký được** — phát hành app mới
+  trước khi backend lên production. Chi tiết ở [mục 22](#22-đồng-ý-điều-khoản-sử-dụng-dữ-liệu-08122026).
 
 > ⛔ **Chưa có nhà cung cấp gửi OTP.** Ở môi trường phát triển mã được ghi ra log; ở
 > production chức năng **tự tắt**, mọi yêu cầu trả về kênh `ADMIN_SUPPORT` và không mã nào
@@ -3692,3 +3696,60 @@ workspace của chủ, Admin):
 > - Bảng tổng kết: `participation: { registeredCount, checkedInCount }` (mọi vai) và
 >   `supervisors: { checkedIn, minimumSupervisors, met }` — `met` so theo giám sát viên đã
 >   check-in/hoàn thành; chưa đạt chỉ là cảnh báo.
+
+---
+
+## 22. Đồng ý điều khoản sử dụng dữ liệu (08/12/2026)
+
+Theo Luật 91/2025/QH15 và NĐ 356/2025: đồng ý phải rõ ràng, theo **từng mục đích**, chứng minh
+được và rút lại được. Thiết kế: `docs/superpowers/specs/2026-12-08-user-data-consent-design.md`.
+
+| Mục đích | Bắt buộc | Nội dung |
+| --- | --- | --- |
+| `TERMS_AND_PRIVACY` | có | Điều khoản + xử lý dữ liệu cốt lõi (tài khoản, đăng bài, chat, trao tặng) |
+| `LOCATION` | không | Lưu vị trí mặc định, gợi ý quanh đây, thông báo theo vùng, tính thành viên hoạt động/thưởng nhóm |
+| `PROMOTIONAL_NOTIFICATIONS` | không | Nhận broadcast của Admin |
+
+| Method | Đường dẫn | Quyền | Mô tả |
+| --- | --- | --- | --- |
+| `GET` | `/consent-documents/current` | Công khai | Bản đang công bố của từng mục đích, `TERMS_AND_PRIVACY` đứng đầu |
+| `GET` | `/me/consents` | Bearer | Trạng thái của chính chủ: `items`, `pending`, `notices` |
+| `POST` | `/me/consents` | Bearer | `{ consent: { documentId, granted } }` — đồng ý hoặc rút |
+| `GET` | `/admin/consent-documents` | `consent.read` | Mọi phiên bản, lọc `purpose`, `status` |
+| `POST` | `/admin/consent-documents` | `consent.manage` | `{ document: { purpose, title, summary, content } }` — tạo nháp |
+| `PATCH` | `/admin/consent-documents/:documentId` | `consent.manage` | Sửa nháp; bản đã công bố → `409 CONSENT_DOCUMENT_NOT_DRAFT` |
+| `POST` | `/admin/consent-documents/:documentId/publish` | `consent.manage` | Công bố (không body): bản cũ `RETIRED`, ghi audit |
+| `GET` | `/admin/users/:userId/consents` | `consent.read` | Toàn bộ sổ đồng ý của một người |
+
+**Luồng app**
+
+1. Màn đăng ký gọi `GET /consent-documents/current`, hiện `summary` cạnh từng ô; ô
+   `TERMS_AND_PRIVACY` bắt buộc tick.
+2. Gửi `registration.consents: [{ documentId, granted }]`. Mục tuỳ chọn không gửi hoặc
+   `granted: false` là **không đồng ý**. Văn bản vừa có bản mới → `409 CONSENT_DOCUMENT_OUTDATED`:
+   tải lại điều khoản rồi gửi lại.
+3. Sau mỗi lần đăng nhập gọi `GET /me/consents`. `pending` khác rỗng (tài khoản cũ, hoặc điều
+   khoản bắt buộc có bản mới) → popup chặn tới khi `POST /me/consents` đồng ý.
+   `notices: ['LOCATION_ASSUMED']` → báo người dùng rằng vị trí đã lưu trước đây được ghi nhận
+   là đồng ý, cho tắt.
+4. Màn cài đặt dùng `POST /me/consents` để bật/tắt hai mục tuỳ chọn.
+
+**Điều cần biết**
+
+- Văn bản đã công bố **không sửa được**; sổ đồng ý **không sửa/xoá được** (trigger DB). Rút
+  lại là một dòng `WITHDRAWN` mới.
+- Mỗi dòng đồng ý trỏ **khoá ngoại** tới đúng phiên bản, kèm `contentHash`, IP và thiết bị
+  **đã băm** — không lưu IP thô.
+- Rút `TERMS_AND_PRIVACY` → `400 CONSENT_NOT_WITHDRAWABLE` (muốn ngừng thì xoá tài khoản).
+- Rút `LOCATION` **xoá vị trí mặc định ngay**. Không có đồng ý `LOCATION` mà
+  `PATCH /profile/me` gửi `defaultLocation` khác `null` → `403 LOCATION_CONSENT_REQUIRED`;
+  gửi `null` luôn được. Không chia sẻ vị trí thì không được tính là thành viên hoạt động của
+  nhóm và không nhận thưởng nhóm.
+- Broadcast Admin (`ALL`/`GROUP`/`AREA`) **chỉ tới người đang đồng ý**
+  `PROMOTIONAL_NOTIFICATIONS`; số người nhận Admin thấy trước khi gửi cũng đã lọc theo điều
+  kiện này. Thông báo ngày lễ, chat, giao dịch **không** cần đồng ý này.
+- Công bố bản mới của `TERMS_AND_PRIVACY` làm **mọi người** có `pending` và phải đồng ý lại.
+- Tài khoản cũ đã lưu vị trí được ghi nhận đồng ý `LOCATION` (nguồn `ADMIN_MIGRATION`); tài
+  khoản cũ **chưa** đồng ý nhận quảng bá nên **ngừng nhận broadcast** tới khi tự bật.
+- Văn bản v1 do migration tạo là **bản nháp pháp lý** — thay bằng nội dung chính thức qua Admin
+  (tạo nháp → công bố).
