@@ -65,6 +65,11 @@ export interface IBulkNotifyAudienceRepository {
     afterId: number;
     limit: number;
     audience?: IBroadcastAudience;
+    /**
+     * Chỉ lấy người đang đồng ý `PROMOTIONAL_NOTIFICATIONS` (08/12/2026). BẮT BUỘC, không có
+     * mặc định: người gọi mới phải tự quyết thông báo của mình là quảng bá hay dịch vụ.
+     */
+    requirePromotionalConsent: boolean;
   }): Promise<{ id: number; globalId: string }[]>;
 }
 
