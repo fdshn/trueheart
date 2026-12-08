@@ -160,7 +160,8 @@ export class AdminSponsorBannerController {
       '**không** chạy câu `UPDATE` nào — một `UPDATE` rỗng vẫn đụng `updatedAt`, và Admin ' +
       'mất cách biết banner nào thật sự được sửa.\n\n' +
       'Admin sửa KHÔNG đổi trạng thái duyệt. Banner nguồn `CAMPAIGN` không đổi được ' +
-      '`targetUrl`, `partnerName`, `partnerContact` (link do server dựng về chiến dịch).',
+      '`targetUrl`, `partnerName`, `partnerContact` (link do server dựng về chiến dịch). Gửi ' +
+      'lại đúng giá trị đang lưu thì không tính là đổi, nên form gửi cả khối vẫn lưu được.',
   })
   @ApiErrorResponses(
     ...ApiTokenErrors,
