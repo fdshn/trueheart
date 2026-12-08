@@ -179,6 +179,19 @@ describe('NotifyLunarObservanceUseCase', () => {
     expect(deps.dispatch.handle).toHaveBeenCalledTimes(5);
   });
 
+  it('thông báo ngày lễ KHÔNG đòi đồng ý nhận quảng bá', async () => {
+    // Nhắc lịch thuộc dịch vụ, không phải quảng bá — quyết định Q2 (08/12/2026).
+    const deps = makeDeps({ users: 2 });
+
+    await build(deps).handle({ at: RamThang7 });
+
+    for (const [params] of deps.audience.findActiveUserIdsAfter.mock.calls)
+      expect(
+        (params as unknown as { requirePromotionalConsent: boolean })
+          .requirePromotionalConsent,
+      ).toBe(false);
+  });
+
   it('một người gửi hỏng KHÔNG dừng cả vòng', async () => {
     // Hỏng ở người thứ hai mà dừng nghĩa là những người còn lại không nhận được gì, vì
     // một người.

@@ -119,6 +119,7 @@
     "test:dashboard": "ts-node -r tsconfig-paths/register test/dashboard-kpi.check.ts",
     "test:lunar": "ts-node -r tsconfig-paths/register test/lunar.check.ts",
     "test:broadcast": "ts-node -r tsconfig-paths/register test/broadcast.check.ts",
+    "test:consent": "ts-node -r tsconfig-paths/register test/consent.check.ts",
     "test:charity": "ts-node -r tsconfig-paths/register test/charity-campaign.check.ts",
     "test:charity-contribution": "ts-node -r tsconfig-paths/register test/charity-contribution.check.ts",
     "test:seed-full": "ts-node -r tsconfig-paths/register test/seed-full.check.ts",

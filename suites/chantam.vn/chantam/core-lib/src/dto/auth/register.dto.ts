@@ -1,3 +1,4 @@
+import type { IConsentChoiceDto } from '../consent/consent.dto';
 import { IAuthResultDto } from './session.dto';
 
 export interface IRegisterDto {
@@ -24,6 +25,14 @@ export interface IRegisterDto {
    * mà khác nhau là 400.
    */
   groupInviteToken?: string;
+  /**
+   * Đồng ý điều khoản sử dụng dữ liệu (08/12/2026) — BẮT BUỘC.
+   *
+   * Lấy `documentId` từ `GET /consent-documents/current`. Phải có `TERMS_AND_PRIVACY` với
+   * `granted: true`; mục tuỳ chọn không gửi là KHÔNG đồng ý. Gửi bản đã có phiên bản mới
+   * hơn thì 409 `CONSENT_DOCUMENT_OUTDATED` — tải lại điều khoản rồi gửi lại.
+   */
+  consents: IConsentChoiceDto[];
 }
 
 export interface IRegisterBodyDto {

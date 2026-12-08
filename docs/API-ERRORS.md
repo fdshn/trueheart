@@ -322,8 +322,14 @@ Nghiệp vụ Chân Tâm
 | `0x180a` | `6154` | 404 Not Found | `ATTRIBUTION_TARGET_NOT_FOUND` | Không tìm thấy nội dung muốn chia sẻ |
 | `0x180b` | `6155` | 404 Not Found | `ATTRIBUTION_CLAIM_NOT_FOUND` | Không tìm thấy lượt ghi nhận giới thiệu |
 | `0x180c` | `6156` | 409 Conflict | `ATTRIBUTION_CLAIM_ALREADY_REVIEWED` | Lượt ghi nhận này đã được xử lý |
+| `0x1901` | `6401` | 400 Bad Request | `CONSENT_REQUIRED` | Phải đồng ý Điều khoản & Chính sách dữ liệu |
+| `0x1902` | `6402` | 409 Conflict | `CONSENT_DOCUMENT_OUTDATED` | Điều khoản đã có phiên bản mới — tải lại và đồng ý bản mới |
+| `0x1903` | `6403` | 404 Not Found | `CONSENT_DOCUMENT_NOT_FOUND` | Không tìm thấy văn bản điều khoản |
+| `0x1904` | `6404` | 400 Bad Request | `CONSENT_NOT_WITHDRAWABLE` | Không rút được đồng ý bắt buộc — muốn ngừng thì xoá tài khoản |
+| `0x1905` | `6405` | 409 Conflict | `CONSENT_DOCUMENT_NOT_DRAFT` | Văn bản đã công bố không sửa được — tạo phiên bản mới |
+| `0x1906` | `6406` | 403 Forbidden | `LOCATION_CONSENT_REQUIRED` | Cần đồng ý chia sẻ vị trí trước khi lưu vị trí mặc định |
 
 ---
 
-Tổng cộng **283 mã lỗi** trên 3 tầng.
+Tổng cộng **289 mã lỗi** trên 3 tầng.
 Một số mã đã khai trước cho milestone sau nên chưa endpoint nào trả về.

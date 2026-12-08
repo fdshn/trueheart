@@ -24,6 +24,7 @@ export * from './chat-cursor';
 export * from './chat-retention';
 export * from './check-in';
 export * from './classified';
+export * from './consent';
 export * from './content-moderation';
 export * from './content-moderation.corpus';
 export * from './deep-link';
