@@ -3586,6 +3586,25 @@ Mỗi banner thêm `sourceType`, `sourceId`, `displayType`, `startsAt`, `endsAt`
 đang mở (`is_active`) và chưa xoá — **đóng, đình chỉ hay xoá hoạt động là banner rời app ngay**,
 mở lại thì tự hiện lại. `POST /banners/:id/click` dùng cùng bộ lọc.
 
+### Banner Admin chọn chiến dịch (08/12/2026, migration `1805000000000`)
+
+Admin chọn chiến dịch từ dropdown thay vì tự gõ link; database lưu liên kết thật
+(`sponsor_banners.source_id` → `campaigns.global_id`, đúng khoá ngoại của đề xuất `CAMPAIGN`).
+
+- **Ràng buộc mới** `CHK_sponsor_banners_source_id`: `CAMPAIGN` bắt buộc có `source_id`, `ADMIN`
+  có hoặc không, `SPONSORED` không bao giờ có.
+- `POST /admin/banners` nhận `campaignId?` (uuid). Có nó thì: `sourceType` bỏ trống = `ADMIN`
+  (`SPONSORED` → 400); chiến dịch không có → 404 `CHARITY_CAMPAIGN_NOT_FOUND`, chưa duyệt / đã đóng →
+  `CAMPAIGN_PROMOTION_NOT_ELIGIBLE`; `targetUrl` bỏ trống được — server dựng
+  `chantam://campaign/<id>`, gửi link khác → 400; `partnerName` bỏ trống = tên chiến dịch.
+- `PATCH /admin/banners/:id` nhận `campaignId?: uuid | null`, **chỉ banner `ADMIN`** (nguồn khác đổi
+  chiến dịch → 400). Gửi lại đúng chiến dịch đang gắn = không đổi, không kiểm lại (chiến dịch đã đóng
+  vẫn sửa được tiêu đề). `null` = bỏ gắn. Đang gắn thì `targetUrl` khoá về link chiến dịch (đổi → 400;
+  bỏ gắn trong cùng request thì đổi được).
+- `GET /admin/banners`: banner `ADMIN` gắn chiến dịch cũng có `source` và lọc được bằng `sourceId`.
+- **Phát:** banner nào có `source_id` (không chỉ `CAMPAIGN`) đều theo điều kiện chiến dịch ở trên —
+  chiến dịch đóng là banner Admin gắn nó rời app luôn.
+
 ## 21a. Hệ số tăng điểm chiến dịch (CR 22/11/2026, migration `1804300000000`)
 
 - `POST /charity-campaigns` nhận `requestedPointBonusPercent` ∈ {0, 20, 50, 100} (mặc định 0, sai →

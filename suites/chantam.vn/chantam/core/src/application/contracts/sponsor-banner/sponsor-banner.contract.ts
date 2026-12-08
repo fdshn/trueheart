@@ -12,17 +12,24 @@ import { IUseCase } from '@chantam/service.common-lib';
 
 /** Thân chung cho lượt tạo và lượt sửa. */
 export interface IWriteSponsorBannerInput {
-  readonly partnerName: string;
+  /** Bỏ trống khi có `campaignId` = lấy tên chiến dịch. */
+  readonly partnerName?: string;
   readonly partnerContact?: string | null;
   readonly title: string;
   readonly imageUrl: string;
-  readonly targetUrl: string;
+  /** Bỏ trống khi có `campaignId` = server dựng `chantam://campaign/<id>`. */
+  readonly targetUrl?: string;
   readonly placement: string;
   /** Bỏ trống khi tạo = mặc định theo vị trí (`defaultBannerDisplayType`). */
   readonly displayType?: string;
   readonly displayOrder?: number;
   readonly startsAt: string;
   readonly endsAt: string;
+  /**
+   * Chiến dịch banner quảng bá (dropdown Admin, 08/12). Chỉ banner nguồn `ADMIN`. Lúc sửa,
+   * `null` = bỏ liên kết.
+   */
+  readonly campaignId?: string | null;
 }
 
 export interface ICreateSponsorBannerCommand extends IWriteSponsorBannerInput {

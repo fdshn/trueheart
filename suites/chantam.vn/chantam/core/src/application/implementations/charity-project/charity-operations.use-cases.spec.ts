@@ -93,13 +93,18 @@ function make(current = campaign()) {
       async (): Promise<string | null> => CampaignId,
     ),
     listParties: jest.fn(async (): Promise<unknown[]> => []),
-    listPhases: jest.fn(async (): Promise<unknown[]> => [
-      {
-        phase: 'DISTRIBUTION',
-        startsAt: new Date(Date.now() + 24 * Hour),
-        endsAt: new Date(Date.now() + 30 * Hour),
-      },
-    ]),
+    listPhases: jest.fn(async (): Promise<unknown[]> => {
+      // Một mốc `now` cho cả hai đầu: gọi `Date.now()` hai lần thì đồng hồ có thể nhích 1 ms
+      // giữa chừng, độ dài bước trao thành 6 giờ + 1 ms và test "giữ độ dài" đỏ ngẫu nhiên.
+      const now = Date.now();
+      return [
+        {
+          phase: 'DISTRIBUTION',
+          startsAt: new Date(now + 24 * Hour),
+          endsAt: new Date(now + 30 * Hour),
+        },
+      ];
+    }),
     replacePhases: jest.fn(async (): Promise<unknown[]> => []),
     listBeneficiaryBankAccounts: jest.fn(async (): Promise<unknown[]> => []),
   };

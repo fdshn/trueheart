@@ -23,6 +23,8 @@ import {
   IWriteSponsorBannerInput,
 } from '@/application/contracts/sponsor-banner';
 import {
+  CampaignPromotionNotEligibleException,
+  CharityCampaignNotFoundException,
   SponsorBannerApprovalAlreadyDecidedException,
   SponsorBannerChangedSinceViewedException,
   SponsorBannerNotFoundException,
@@ -30,6 +32,7 @@ import {
 } from '@/domain/exceptions';
 import {
   IAdminConfigRepository,
+  ICharityCampaignRepository,
   ISponsorBanner,
   ISponsorBannerRepository,
   IWriteSponsorBannerParams,
@@ -42,6 +45,7 @@ import {
   MaxBannerTitleLength,
   bannerDisplayTypeGaps,
   bannerGaps,
+  campaignPromotionTargetUrl,
   defaultBannerDisplayType,
 } from '@chantam.vn/chantam.core-lib/models';
 import {
@@ -177,6 +181,30 @@ function prepareWrite(
   return changes as Partial<IWriteSponsorBannerParams>;
 }
 
+type MutableChanges = {
+  -readonly [
+    K in keyof IWriteSponsorBannerParams
+  ]?: IWriteSponsorBannerParams[K];
+};
+
+/**
+ * Chiến dịch Admin chọn trong dropdown (08/12): phải còn (chưa xoá), đã duyệt và đang mở — cùng
+ * luật với đề xuất của chủ chiến dịch. Sau đó chiến dịch đóng thì `ServingFilter` tự cất banner.
+ */
+async function loadSelectableCampaign(
+  campaigns: ICharityCampaignRepository,
+  campaignId: string,
+) {
+  const campaign = await campaigns.findByGlobalId(campaignId);
+  if (!campaign) throw new CharityCampaignNotFoundException();
+  if (campaign.approvalStatus !== 'APPROVED' || !campaign.isActive)
+    throw new CampaignPromotionNotEligibleException();
+  return campaign;
+}
+
+const CampaignLinkLockedMessage =
+  'targetUrl của banner gắn chiến dịch do server dựng — bỏ gắn chiến dịch (campaignId: null) rồi mới đổi link';
+
 @Injectable()
 export class CreateSponsorBannerUseCase implements ICreateSponsorBannerUseCase {
   public constructor(
@@ -184,6 +212,8 @@ export class CreateSponsorBannerUseCase implements ICreateSponsorBannerUseCase {
     private readonly repository: ISponsorBannerRepository,
     @Inject(IAdminConfigRepository)
     private readonly admin: IAdminConfigRepository,
+    @Inject(ICharityCampaignRepository)
+    private readonly campaigns: ICharityCampaignRepository,
   ) {}
 
   public async handle(
@@ -192,15 +222,40 @@ export class CreateSponsorBannerUseCase implements ICreateSponsorBannerUseCase {
     if (!(await this.admin.hasPermission(command.actorUserId, WritePermission)))
       throw new ForbiddenException();
 
-    const prepared = prepareWrite(command, { partial: false });
-
     // Nguồn: Admin chọn ADMIN hoặc SPONSORED. `CAMPAIGN` chỉ sinh từ đường owner — nhận nó
-    // ở đây là một banner "của chiến dịch" mà không chiến dịch nào biết.
-    const sourceType = command.sourceType ?? 'SPONSORED';
+    // ở đây là một banner "của chiến dịch" mà không chiến dịch nào biết. Chọn chiến dịch thì
+    // mặc định là ADMIN: banner đối tác không thuộc chiến dịch nào (CHECK cấm).
+    const sourceType =
+      command.sourceType ?? (command.campaignId ? 'ADMIN' : 'SPONSORED');
     if (!(AdminBannerSourceTypes as readonly string[]).includes(sourceType))
       throw new ValidationFailedException([
         `sourceType phải là một trong: ${AdminBannerSourceTypes.join(', ')}`,
       ]);
+    if (command.campaignId && sourceType !== 'ADMIN')
+      throw new ValidationFailedException([
+        'Chỉ banner nguồn ADMIN gắn được chiến dịch',
+      ]);
+
+    let input = command;
+    if (command.campaignId) {
+      const campaign = await loadSelectableCampaign(
+        this.campaigns,
+        command.campaignId,
+      );
+      const link = campaignPromotionTargetUrl(campaign.globalId);
+      if (command.targetUrl !== undefined && command.targetUrl !== link)
+        throw new ValidationFailedException([CampaignLinkLockedMessage]);
+      input = {
+        ...command,
+        campaignId: campaign.globalId,
+        targetUrl: link,
+        partnerName:
+          command.partnerName ??
+          campaign.title.slice(0, MaxBannerPartnerNameLength),
+      };
+    }
+
+    const prepared = prepareWrite(input, { partial: false });
 
     const placement = prepared.placement as BannerPlacement;
     const displayType =
@@ -217,6 +272,7 @@ export class CreateSponsorBannerUseCase implements ICreateSponsorBannerUseCase {
       partnerContact: prepared.partnerContact ?? null,
       createdBy: command.actorUserId,
       sourceType: sourceType as 'ADMIN' | 'SPONSORED',
+      sourceId: input.campaignId ?? null,
       approvalStatus: 'APPROVED',
       approvedBy: command.actorUserId,
     });
@@ -230,6 +286,8 @@ export class UpdateSponsorBannerUseCase implements IUpdateSponsorBannerUseCase {
     private readonly repository: ISponsorBannerRepository,
     @Inject(IAdminConfigRepository)
     private readonly admin: IAdminConfigRepository,
+    @Inject(ICharityCampaignRepository)
+    private readonly campaigns: ICharityCampaignRepository,
   ) {}
 
   public async handle(
@@ -238,7 +296,7 @@ export class UpdateSponsorBannerUseCase implements IUpdateSponsorBannerUseCase {
     if (!(await this.admin.hasPermission(command.actorUserId, WritePermission)))
       throw new ForbiddenException();
 
-    const changes = prepareWrite(command, { partial: true });
+    const changes: MutableChanges = prepareWrite(command, { partial: true });
 
     // Đọc hàng đang lưu TRƯỚC khi ghi: cặp vị trí–kiểu phải kiểm trên giá trị SAU khi trộn
     // (gửi mỗi `placement: APP_SPLASH` lên một hàng `BANNER` thì CHECK database ném 500), và
@@ -261,6 +319,43 @@ export class UpdateSponsorBannerUseCase implements IUpdateSponsorBannerUseCase {
         throw new ValidationFailedException([
           `Banner đề xuất từ chiến dịch không đổi được: ${locked.join(', ')}`,
         ]);
+    }
+
+    // Gắn / đổi / bỏ chiến dịch (08/12). Gửi lại đúng chiến dịch đang gắn là "không đổi" — form
+    // gửi cả khối, và chiến dịch đã đóng thì banner cũ vẫn phải sửa được tiêu đề.
+    if (
+      command.campaignId !== undefined &&
+      command.campaignId !== current.sourceId
+    ) {
+      if (current.sourceType !== 'ADMIN')
+        throw new ValidationFailedException([
+          'Chỉ banner nguồn ADMIN gắn được chiến dịch',
+        ]);
+      if (command.campaignId === null) changes.sourceId = null;
+      else {
+        const campaign = await loadSelectableCampaign(
+          this.campaigns,
+          command.campaignId,
+        );
+        const link = campaignPromotionTargetUrl(campaign.globalId);
+        if (changes.targetUrl !== undefined && changes.targetUrl !== link)
+          throw new ValidationFailedException([CampaignLinkLockedMessage]);
+        changes.sourceId = campaign.globalId;
+        changes.targetUrl = link;
+      }
+    }
+
+    // Banner ADMIN còn gắn chiến dịch sau lượt này: link khoá về đúng chiến dịch đó.
+    const linkedCampaign =
+      current.sourceType === 'ADMIN'
+        ? changes.sourceId !== undefined
+          ? changes.sourceId
+          : current.sourceId
+        : null;
+    if (linkedCampaign && changes.targetUrl !== undefined) {
+      if (changes.targetUrl !== campaignPromotionTargetUrl(linkedCampaign))
+        throw new ValidationFailedException([CampaignLinkLockedMessage]);
+      if (changes.targetUrl === current.targetUrl) delete changes.targetUrl;
     }
 
     if (changes.placement !== undefined || changes.displayType !== undefined) {
