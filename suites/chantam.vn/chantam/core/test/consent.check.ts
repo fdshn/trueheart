@@ -12,12 +12,15 @@
  *    rút LOCATION xoá vị trí trong cùng transaction, công bố đổi trạng thái nguyên tử.
  * C. **Đăng ký**: document vừa bị thay trong lúc đăng ký thì rollback cả tài khoản.
  */
+import { summarizeConsents } from '@chantam.vn/chantam.core-lib/models';
 import { resolveAllEntities } from '@chantam/service.persistency-lib';
 import { config as loadEnvFile } from 'dotenv';
 import { createHash } from 'node:crypto';
 import { DataSource } from 'typeorm';
+import { ConsentDocumentNotDraftException } from '../src/domain/exceptions';
 import * as entities from '../src/infrastructure/entity';
 import * as migrations from '../src/infrastructure/persistence/migrations';
+import { ConsentRepository } from '../src/infrastructure/repository/consent.repository';
 
 loadEnvFile({ path: '.env.local' });
 loadEnvFile();
@@ -244,6 +247,196 @@ async function main(): Promise<void> {
       has('SUPER_ADMIN', 'consent.read') &&
         has('POLICY_ADMIN', 'consent.read') &&
         has('AUDITOR', 'consent.read'),
+    );
+
+    console.log('\nB. Repository');
+    const consents = new ConsentRepository(dataSource.manager);
+    await dataSource.query(
+      `INSERT INTO users
+         (global_id, username, password_hash, rank, status, default_location)
+       VALUES ($1, 'moivitri', 'x', 'MEMBER', 'ACTIVE',
+               ST_SetSRID(ST_MakePoint(106.7, 10.78), 4326)::geography),
+              ($2, 'quantri', 'x', 'MEMBER', 'ACTIVE', NULL)`,
+      [userId(3), userId(4)],
+    );
+    const countRows = async (user: string, purpose: string) =>
+      Number(
+        (
+          await dataSource.query<{ total: string }[]>(
+            `SELECT count(*)::text AS total FROM user_consents
+              WHERE user_id = $1 AND purpose = $2`,
+            [user, purpose],
+          )
+        )[0].total,
+      );
+
+    const first = await consents.recordDecision({
+      userId: userId(3),
+      documentId: location.global_id,
+      decision: 'GRANTED',
+      source: 'IN_APP',
+      ipHash: 'ip',
+      deviceHash: null,
+    });
+    const again = await consents.recordDecision({
+      userId: userId(3),
+      documentId: location.global_id,
+      decision: 'GRANTED',
+      source: 'IN_APP',
+      ipHash: 'ip',
+      deviceHash: null,
+    });
+    check(
+      'B1 đồng ý trùng không sinh dòng mới',
+      first.recorded &&
+        !again.recorded &&
+        (await countRows(userId(3), 'LOCATION')) === 1,
+    );
+
+    const withdrawTwice = await Promise.all(
+      [1, 2].map(() =>
+        consents.recordDecision({
+          userId: userId(3),
+          documentId: location.global_id,
+          decision: 'WITHDRAWN',
+          source: 'IN_APP',
+          ipHash: null,
+          deviceHash: null,
+        }),
+      ),
+    );
+    check(
+      'B2 bấm rút hai lần cùng lúc chỉ ghi một dòng',
+      withdrawTwice.filter((result) => result.recorded).length === 1 &&
+        (await countRows(userId(3), 'LOCATION')) === 2,
+      JSON.stringify(withdrawTwice),
+    );
+    const [afterWithdraw] = await dataSource.query<{ has: boolean }[]>(
+      `SELECT default_location IS NOT NULL AS has FROM users WHERE global_id = $1`,
+      [userId(3)],
+    );
+    check('B3 rút LOCATION xoá vị trí mặc định', afterWithdraw.has === false);
+
+    const draft = await consents.createDraft({
+      purpose: 'TERMS_AND_PRIVACY',
+      title: 'Điều khoản v2',
+      summary: 'Tóm tắt v2',
+      content: 'Nội dung v2',
+      contentHash: 'hash-v2',
+      actorUserId: userId(4),
+    });
+    check('B4 bản nháp mới có version = max + 1', draft.version === 2);
+    const updated = await consents.updateDraft(draft.documentId, {
+      content: 'Nội dung v2 sửa',
+      contentHash: 'hash-v2b',
+    });
+    check(
+      'B4 sửa được bản nháp',
+      updated.content === 'Nội dung v2 sửa' &&
+        updated.contentHash === 'hash-v2b',
+    );
+    const publishedV2 = await consents.publish(draft.documentId, userId(4));
+    const statuses = await dataSource.query<
+      { version: number; status: string }[]
+    >(
+      `SELECT version, status FROM consent_documents
+        WHERE purpose = 'TERMS_AND_PRIVACY' ORDER BY version`,
+    );
+    check(
+      'B4 công bố v2 thì v1 RETIRED, v2 PUBLISHED',
+      publishedV2.status === 'PUBLISHED' &&
+        JSON.stringify(statuses) ===
+          JSON.stringify([
+            { version: 1, status: 'RETIRED' },
+            { version: 2, status: 'PUBLISHED' },
+          ]),
+      JSON.stringify(statuses),
+    );
+    const audits = await dataSource.query<{ total: string }[]>(
+      `SELECT count(*)::text AS total FROM admin_audit_logs
+        WHERE action = 'consent_document.publish' AND resource_id = $1`,
+      [draft.documentId],
+    );
+    check('B4 công bố ghi audit log', audits[0].total === '1');
+    try {
+      await consents.updateDraft(draft.documentId, {
+        content: 'x',
+        contentHash: 'x',
+      });
+      check('B4 sửa bản đã công bố bị chặn', false, 'không ném');
+    } catch (error) {
+      check(
+        'B4 sửa bản đã công bố bị chặn',
+        error instanceof ConsentDocumentNotDraftException,
+        String(error),
+      );
+    }
+
+    const legacyBefore = summarizeConsents(
+      (await consents.findPublished()).map((row) => ({
+        purpose: row.purpose,
+        documentId: row.documentId,
+        version: row.version,
+      })),
+      await consents.findLatestDecisions(userId(1)),
+    );
+    await consents.recordDecision({
+      userId: userId(1),
+      documentId: location.global_id,
+      decision: 'GRANTED',
+      source: 'IN_APP',
+      ipHash: null,
+      deviceHash: null,
+    });
+    const legacyAfter = summarizeConsents(
+      (await consents.findPublished()).map((row) => ({
+        purpose: row.purpose,
+        documentId: row.documentId,
+        version: row.version,
+      })),
+      await consents.findLatestDecisions(userId(1)),
+    );
+    check(
+      'B5 người cũ tự đồng ý lại thì hết LOCATION_ASSUMED',
+      legacyBefore.notices.includes('LOCATION_ASSUMED') &&
+        legacyAfter.notices.length === 0,
+      JSON.stringify([legacyBefore.notices, legacyAfter.notices]),
+    );
+
+    const promo = (await consents.findPublished()).find(
+      (row) => row.purpose === 'PROMOTIONAL_NOTIFICATIONS',
+    );
+    if (!promo) throw new Error('thiếu PROMO');
+    const effective: boolean[] = [];
+    for (const decision of ['GRANTED', 'WITHDRAWN', 'GRANTED'] as const) {
+      await consents.recordDecision({
+        userId: userId(4),
+        documentId: promo.documentId,
+        decision,
+        source: 'IN_APP',
+        ipHash: null,
+        deviceHash: null,
+      });
+      effective.push(
+        await consents.hasEffectiveConsent(
+          userId(4),
+          'PROMOTIONAL_NOTIFICATIONS',
+        ),
+      );
+    }
+    check(
+      'B6 hasEffectiveConsent theo dòng mới nhất',
+      JSON.stringify(effective) === '[true,false,true]',
+      JSON.stringify(effective),
+    );
+    const history = await consents.listHistory(userId(4));
+    check(
+      'B6 lịch sử đủ 3 dòng, kèm version và hash, không lộ băm',
+      history.length === 3 &&
+        history.every(
+          (row) => row.version === 1 && row.contentHash.length === 64,
+        ) &&
+        !('ipHash' in history[0]),
     );
   } finally {
     for (const source of opened.reverse())
