@@ -3,8 +3,8 @@
 > **File sinh tự động** bởi `npm run docs:routes` từ metadata của controller đã biên dịch.
 > Đừng sửa tay — sửa controller rồi chạy lại lệnh. CI chạy `docs:routes:check`.
 
-Tiền tố chung: `/api/v1` (riêng `/health` nằm ngoài tiền tố). Tổng **457** route:
-60 công khai, 145 cần quyền Admin, 252 cần access token.
+Tiền tố chung: `/api/v1` (riêng `/health` nằm ngoài tiền tố). Tổng **465** route:
+61 công khai, 150 cần quyền Admin, 254 cần access token.
 
 Mức truy cập: `Công khai` = không cần token; `Bearer` = cần access token (một số route còn
 kiểm chủ sở hữu hoặc quyền RBAC trong use case — xem `docs/API.md`); `perm:<mã>` = quyền Admin
@@ -153,6 +153,15 @@ kiểm bởi guard. Chi tiết request/response ở Swagger (`/docs`) và `docs/
 | `PUT` | `/admin/config/trust-thresholds/giver-accuracy` | perm:config.write | Publish ngưỡng chỉ số mô tả đúng (`accuracy.giver`) |
 | `PUT` | `/admin/config/trust-thresholds/report-abuse` | perm:config.write | Publish ngưỡng nhận diện báo xấu ác ý (`report.abuse`) |
 | `PUT` | `/admin/config/trust-thresholds/review-rating` | perm:config.write | Publish ngưỡng công bố điểm sao (`rating.display`) |
+
+## `/admin/consent-documents`
+
+| Method | Đường dẫn | Truy cập | Tóm tắt |
+| --- | --- | --- | --- |
+| `GET` | `/admin/consent-documents` | perm:consent.read | Danh sách văn bản điều khoản (mọi phiên bản) |
+| `POST` | `/admin/consent-documents` | perm:consent.manage | Tạo bản nháp phiên bản mới |
+| `PATCH` | `/admin/consent-documents/:documentId` | perm:consent.manage | Sửa bản nháp |
+| `POST` | `/admin/consent-documents/:documentId/publish` | perm:consent.manage | Công bố bản nháp |
 
 ## `/admin/dashboard`
 
@@ -349,6 +358,7 @@ kiểm bởi guard. Chi tiết request/response ở Swagger (`/docs`) và `docs/
 | `GET` | `/admin/users` | perm:admin.manage | Tìm người dùng |
 | `GET` | `/admin/users/:userId` | perm:admin.manage | Chi tiết một người dùng |
 | `DELETE` | `/admin/users/:userId` | perm:admin.manage | Xoá mềm tài khoản |
+| `GET` | `/admin/users/:userId/consents` | perm:consent.read | Lịch sử đồng ý của một người dùng |
 | `GET` | `/admin/users/:userId/points/ledger` | perm:point.read | Sổ điểm của một người dùng |
 | `POST` | `/admin/users/:userId/roles` | perm:admin.manage | Cấp role cho một tài khoản |
 | `DELETE` | `/admin/users/:userId/roles` | perm:admin.manage | Thu hồi role của một tài khoản |
@@ -622,6 +632,12 @@ kiểm bởi guard. Chi tiết request/response ở Swagger (`/docs`) và `docs/
 | `GET` | `/config/home-layout` | Công khai | Bố cục Home đang hoạt động |
 | `GET` | `/config/lunar-today` | Công khai | Ngày âm lịch hôm nay, can chi, mốc Rằm/Mùng Một và ngày lễ |
 
+## `/consent-documents`
+
+| Method | Đường dẫn | Truy cập | Tóm tắt |
+| --- | --- | --- | --- |
+| `GET` | `/consent-documents/current` | Công khai | Văn bản điều khoản đang hiệu lực |
+
 ## `/dharma`
 
 | Method | Đường dẫn | Truy cập | Tóm tắt |
@@ -704,6 +720,8 @@ kiểm bởi guard. Chi tiết request/response ở Swagger (`/docs`) và `docs/
 | `POST` | `/me/blocks` | Bearer | Chặn một người |
 | `DELETE` | `/me/blocks/:userId` | Bearer | Bỏ chặn |
 | `GET` | `/me/charity-appeals` | Bearer | Khiếu nại tôi đã gửi |
+| `GET` | `/me/consents` | Bearer | Trạng thái đồng ý của chính chủ |
+| `POST` | `/me/consents` | Bearer | Đồng ý hoặc rút đồng ý một mục đích |
 | `GET` | `/me/entitlements` | Bearer | Quyền và giới hạn hiện tại của chính chủ |
 
 ## `/merit-units`
