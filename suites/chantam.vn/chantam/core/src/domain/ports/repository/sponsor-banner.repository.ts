@@ -55,6 +55,11 @@ export interface IWriteSponsorBannerParams {
   readonly displayOrder: number;
   readonly startsAt: Date;
   readonly endsAt: Date;
+  /**
+   * Chiến dịch banner `ADMIN` quảng bá (dropdown, 08/12). `null` = không gắn. Hàng `CAMPAIGN`
+   * nhận nó qua `createCampaignPromotion`; `SPONSORED` bị CHECK cấm có.
+   */
+  readonly sourceId?: string | null;
 }
 
 export interface ICreateSponsorBannerParams extends IWriteSponsorBannerParams {

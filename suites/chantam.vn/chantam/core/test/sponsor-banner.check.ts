@@ -38,6 +38,8 @@ import {
 import * as entities from '../src/infrastructure/entity';
 import * as migrations from '../src/infrastructure/persistence/migrations';
 import { AdminConfigRepository } from '../src/infrastructure/repository/admin-config.repository';
+import { CharityCampaignRepository } from '../src/infrastructure/repository/charity-campaign.repository';
+import { PointLedgerRepository } from '../src/infrastructure/repository/point-ledger.repository';
 import { SponsorBannerRepository } from '../src/infrastructure/repository/sponsor-banner.repository';
 
 loadEnvFile({ path: '.env.local' });
@@ -133,14 +135,20 @@ async function main(): Promise<void> {
   try {
     const repository = new SponsorBannerRepository(dataSource.manager);
     const adminConfig = new AdminConfigRepository(dataSource.manager);
+    const campaigns = new CharityCampaignRepository(
+      dataSource.manager,
+      new PointLedgerRepository(dataSource.manager),
+    );
 
     const createUseCase = new CreateSponsorBannerUseCase(
       repository,
       adminConfig,
+      campaigns,
     );
     const updateUseCase = new UpdateSponsorBannerUseCase(
       repository,
       adminConfig,
+      campaigns,
     );
     const listUseCase = new ListAdminSponsorBannersUseCase(
       repository,
@@ -645,7 +653,7 @@ async function main(): Promise<void> {
         listUseCase.handle({ actorUserId: OutsiderId, limit: 10, offset: 0 }),
       'ForbiddenException',
     );
-    await runCampaignPromotionChecks(dataSource, repository);
+    await runCampaignPromotionChecks(dataSource, repository, createUseCase);
   } finally {
     for (const source of opened.reverse())
       if (source.isInitialized) await source.destroy();
@@ -672,6 +680,7 @@ async function main(): Promise<void> {
 async function runCampaignPromotionChecks(
   dataSource: DataSource,
   repository: SponsorBannerRepository,
+  createUseCase: CreateSponsorBannerUseCase,
 ): Promise<void> {
   console.log('\n9. Đề xuất chiến dịch lên trang chủ');
 
@@ -987,6 +996,99 @@ async function runCampaignPromotionChecks(
             source_type)
          VALUES ('Đối tác', 'Thử', 'https://cdn.chantam.vn/a.jpg', 'https://a.vn',
                  'HOME_HERO', now(), now() + interval '1 day', 'CAMPAIGN')`,
+      ),
+    'CHK_sponsor_banners_source_id',
+  );
+
+  console.log('\n10. Banner Admin gắn chiến dịch (dropdown, 08/12)');
+  const linked = await repository.create({
+    partnerName: 'Chân Tâm',
+    title: 'Chung tay áo ấm',
+    imageUrl: 'https://cdn.chantam.vn/promo.jpg',
+    targetUrl: `chantam://campaign/${campaignId}`,
+    placement: 'HOME_INLINE',
+    startsAt: new Date(Date.now() - Hour),
+    endsAt: new Date(Date.now() + 24 * Hour),
+    displayType: 'BANNER',
+    displayOrder: 1,
+    partnerContact: null,
+    createdBy: AdminId,
+    sourceType: 'ADMIN',
+    sourceId: campaignId,
+    approvalStatus: 'APPROVED',
+    approvedBy: AdminId,
+  });
+  check(
+    'banner ADMIN lưu được source_id trỏ chiến dịch',
+    linked.sourceType === 'ADMIN' && linked.sourceId === campaignId,
+    `${linked.sourceType} ${linked.sourceId}`,
+  );
+  const linkedItem = (
+    await repository.listForAdmin({
+      sourceId: campaignId,
+      limit: 50,
+      offset: 0,
+    })
+  ).items.find((item) => item.globalId === linked.globalId);
+  check(
+    'danh sách Admin trả chiến dịch nguồn của banner ADMIN',
+    linkedItem?.source?.campaignId === campaignId,
+    JSON.stringify(linkedItem?.source ?? null),
+  );
+  check(
+    'banner ADMIN gắn chiến dịch đang mở thì được phục vụ',
+    (await servingIds()).includes(linked.globalId),
+  );
+  await dataSource.query(
+    `UPDATE campaigns SET is_active = false WHERE global_id = $1`,
+    [campaignId],
+  );
+  check(
+    'chiến dịch đóng -> banner ADMIN gắn nó cũng rời findServing',
+    !(await servingIds()).includes(linked.globalId),
+  );
+  await dataSource.query(
+    `UPDATE campaigns SET is_active = true WHERE global_id = $1`,
+    [campaignId],
+  );
+  const unlinked = await repository.update({
+    bannerId: linked.globalId,
+    changes: { sourceId: null },
+  });
+  check('bỏ gắn chiến dịch -> source_id NULL', unlinked?.sourceId === null);
+
+  // Đường thật từ Admin: chỉ gửi campaignId, server dựng link và tên đối tác.
+  const viaUseCase = await createUseCase.handle({
+    actorUserId: AdminId,
+    campaignId,
+    title: 'Chung tay áo ấm',
+    imageUrl: 'https://cdn.chantam.vn/promo.jpg',
+    placement: 'HOME_INLINE',
+    startsAt: new Date(Date.now() - Hour).toISOString(),
+    endsAt: new Date(Date.now() + 24 * Hour).toISOString(),
+  });
+  check(
+    'use case: chọn chiến dịch -> ADMIN, source_id, link chiến dịch, tên chiến dịch',
+    viaUseCase.sourceType === 'ADMIN' &&
+      viaUseCase.sourceId === campaignId &&
+      viaUseCase.targetUrl === `chantam://campaign/${campaignId}` &&
+      viaUseCase.partnerName === 'Áo ấm ao-am-vung-cao',
+    JSON.stringify([
+      viaUseCase.sourceType,
+      viaUseCase.targetUrl,
+      viaUseCase.partnerName,
+    ]),
+  );
+  await expectReject(
+    'CHECK: nguồn SPONSORED có source_id vẫn bị chặn',
+    () =>
+      dataSource.query(
+        `INSERT INTO sponsor_banners
+           (partner_name, title, image_url, target_url, placement, starts_at, ends_at,
+            source_type, source_id)
+         VALUES ('Đối tác', 'Thử', 'https://cdn.chantam.vn/a.jpg', 'https://a.vn',
+                 'HOME_HERO', now(), now() + interval '1 day', 'SPONSORED', $1)`,
+        [campaignId],
       ),
     'CHK_sponsor_banners_source_id',
   );

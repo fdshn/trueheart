@@ -22,6 +22,7 @@ import {
   Length,
   Max,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { NotNullWhenPresent } from '../not-null-when-present';
@@ -31,11 +32,16 @@ export class WriteSponsorBannerDto {
     example: 'Công ty TNHH An Lạc',
     maxLength: MaxBannerPartnerNameLength,
     description:
-      'Đối tác tài trợ. Không biết banner của ai thì không đối soát được.',
+      'Đối tác tài trợ. Không biết banner của ai thì không đối soát được. Bỏ trống khi có ' +
+      '`campaignId` = lấy tên chiến dịch.',
   })
+  @ValidateIf(
+    (dto: WriteSponsorBannerDto) =>
+      !dto.campaignId || dto.partnerName !== undefined,
+  )
   @IsString()
   @Length(1, MaxBannerPartnerNameLength)
-  partnerName: string;
+  partnerName?: string;
 
   @ApiPropertyOptional({
     example: 'lienhe@anlac.vn',
@@ -70,11 +76,16 @@ export class WriteSponsorBannerDto {
     maxLength: MaxBannerUrlLength,
     description:
       'CTA / deep link. Nhận `https://`, `chantam://` hoặc `givingapp://` — hai tên lược đồ app được nhận như nhau cho tới khi mobile chốt một. Lược đồ khác bị từ chối ở ' +
-      'cả DTO và ràng buộc database — một link do đối tác gửi là đúng nơi để thử chèn mã.',
+      'cả DTO và ràng buộc database — một link do đối tác gửi là đúng nơi để thử chèn mã. ' +
+      'Có `campaignId` thì bỏ trống — server dựng `chantam://campaign/<id>`; gửi link khác bị 400.',
   })
+  @ValidateIf(
+    (dto: WriteSponsorBannerDto) =>
+      !dto.campaignId || dto.targetUrl !== undefined,
+  )
   @IsString()
   @Length(1, MaxBannerUrlLength)
-  targetUrl: string;
+  targetUrl?: string;
 
   @ApiProperty({
     enum: BannerPlacements,
@@ -106,6 +117,18 @@ export class WriteSponsorBannerDto {
   @IsOptional()
   @IsIn(AdminBannerSourceTypes as readonly string[])
   sourceType?: string;
+
+  @ApiPropertyOptional({
+    type: String,
+    format: 'uuid',
+    description:
+      'Chiến dịch banner quảng bá (dropdown). Chỉ nguồn `ADMIN` (bỏ trống `sourceType` thì ' +
+      'thành `ADMIN`). Chiến dịch phải đã duyệt và đang mở; sau đó chiến dịch đóng thì banner ' +
+      'tự ngừng phát.',
+  })
+  @IsOptional()
+  @IsUUID()
+  campaignId?: string;
 
   @ApiPropertyOptional({
     minimum: 0,
@@ -206,6 +229,18 @@ export class PatchSponsorBannerDto {
   @NotNullWhenPresent()
   @IsISO8601()
   endsAt?: string;
+
+  @ApiPropertyOptional({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description:
+      'Gắn/đổi chiến dịch (chỉ banner `ADMIN`); `null` = bỏ gắn. Gửi lại đúng chiến dịch đang ' +
+      'gắn là không đổi. Đang gắn thì `targetUrl` khoá về link chiến dịch.',
+  })
+  @IsOptional()
+  @IsUUID()
+  campaignId?: string | null;
 }
 
 export class PatchSponsorBannerBodyDto {
@@ -352,7 +387,7 @@ export class AdminBannerResponseDto {
     type: () => BannerSourceCampaignDto,
     nullable: true,
     description:
-      'Chiến dịch nguồn — chỉ có ở danh sách, khi `sourceType = CAMPAIGN`.',
+      'Chiến dịch nguồn — chỉ có ở danh sách: đề xuất `CAMPAIGN`, hoặc banner `ADMIN` gắn chiến dịch.',
   })
   source?: BannerSourceCampaignDto | null;
 
@@ -438,7 +473,8 @@ export class PublicBannerResponseDto {
     type: String,
     format: 'uuid',
     nullable: true,
-    description: '`global_id` chiến dịch khi `sourceType = CAMPAIGN`.',
+    description:
+      '`global_id` chiến dịch khi banner gắn chiến dịch: đề xuất `CAMPAIGN` hoặc banner `ADMIN` chọn chiến dịch.',
   })
   sourceId: string | null;
 
