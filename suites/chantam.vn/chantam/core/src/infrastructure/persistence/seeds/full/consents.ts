@@ -14,6 +14,12 @@ import { ISeedContext, Personas } from './seed-context';
  * - Khoảng một nửa (chọn tất định theo id): đồng ý nhận thông báo quảng bá.
  */
 export async function seedConsents(ctx: ISeedContext): Promise<void> {
+  // Check dựng schema cũ hơn migration này (vd notification-target pha 1) vẫn gọi seed full.
+  const [schema] = await ctx.q<{ ready: boolean }>(
+    `SELECT to_regclass('public.user_consents') IS NOT NULL AS ready`,
+  );
+  if (!schema?.ready) return;
+
   const insertFor = (
     purpose: string,
     decision: 'GRANTED' | 'WITHDRAWN',
