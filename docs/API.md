@@ -3567,7 +3567,9 @@ và ở database (`CHK_sponsor_banners_splash_fullscreen`). Banner có sẵn đ�
   `ADMIN`; `CAMPAIGN` → 400). Vẫn vào thẳng `APPROVED`.
 - `PATCH /:id`: nhận `displayType`; cặp vị trí–kiểu kiểm sau khi trộn với bản đang lưu. Admin sửa
   KHÔNG đổi trạng thái duyệt. Banner `CAMPAIGN` **không** đổi được `targetUrl`, `partnerName`,
-  `partnerContact` (400).
+  `partnerContact` (400). Gửi lại **đúng giá trị đang lưu** (sau khi cắt khoảng trắng; liên hệ
+  trống = `null`) thì không tính là đổi và không bị 400 — form sửa gửi cả khối vẫn lưu được các
+  trường khác. Lỗi chỉ liệt kê trường thật sự bị đổi.
 - `PATCH /:id/approval`: **từ chối bắt buộc `note`** (400). Duyệt xong là chạy luôn. Nhận
   `expectedUpdatedAt` tuỳ chọn = `updatedAt` của bản đang xem; chủ hoạt động đã sửa sau đó → 409
   `SPONSOR_BANNER_CHANGED_SINCE_VIEWED` (FE nên gửi để không duyệt một bản chưa ai xem).

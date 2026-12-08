@@ -247,9 +247,16 @@ export class UpdateSponsorBannerUseCase implements IUpdateSponsorBannerUseCase {
     if (!current) throw new SponsorBannerNotFoundException();
 
     if (current.sourceType === 'CAMPAIGN') {
-      const locked = CampaignLockedFields.filter(
-        (field) => command[field] !== undefined,
-      );
+      // Khoá là chặn ĐỔI, không chặn GỬI LẠI: form sửa gửi cả khối đọc về, nên giá trị
+      // giống bản đang lưu (sau chuẩn hoá của `prepareWrite`) được bỏ khỏi lượt ghi.
+      const locked = CampaignLockedFields.filter((field) => {
+        if (changes[field] === undefined) return false;
+        if (changes[field] === current[field]) {
+          delete changes[field];
+          return false;
+        }
+        return true;
+      });
       if (locked.length > 0)
         throw new ValidationFailedException([
           `Banner đề xuất từ chiến dịch không đổi được: ${locked.join(', ')}`,

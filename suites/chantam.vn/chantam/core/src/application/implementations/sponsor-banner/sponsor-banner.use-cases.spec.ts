@@ -362,6 +362,80 @@ describe('Banner nguồn và kiểu hiển thị (15/11)', () => {
     },
   );
 
+  it('hàng CAMPAIGN: form gửi lại đúng 3 trường khoá như đang lưu thì vẫn sửa được tiêu đề', async () => {
+    const repository = makeRepository();
+    const current = banner({
+      sourceType: 'CAMPAIGN',
+      sourceId: 'campaign-1',
+      targetUrl: 'chantam://campaign/campaign-1',
+    });
+    repository.findByGlobalId.mockResolvedValue(current);
+    repository.update.mockResolvedValue(banner());
+
+    await new UpdateSponsorBannerUseCase(repository, makeAdmin(true)).handle({
+      actorUserId: ActorId,
+      bannerId: 'banner-1',
+      targetUrl: current.targetUrl,
+      partnerName: `  ${current.partnerName} `,
+      partnerContact: current.partnerContact,
+      title: 'Tiêu đề mới',
+    });
+
+    // Trường khoá không đổi thì không ghi lại — chỉ tiêu đề đi xuống repository.
+    expect(repository.update).toHaveBeenCalledWith({
+      bannerId: 'banner-1',
+      changes: { title: 'Tiêu đề mới' },
+    });
+  });
+
+  it('hàng CAMPAIGN: liên hệ đang trống, form gửi null thì không coi là đổi', async () => {
+    const repository = makeRepository();
+    repository.findByGlobalId.mockResolvedValue(
+      banner({
+        sourceType: 'CAMPAIGN',
+        sourceId: 'campaign-1',
+        partnerContact: null,
+      }),
+    );
+    repository.update.mockResolvedValue(banner());
+
+    await new UpdateSponsorBannerUseCase(repository, makeAdmin(true)).handle({
+      actorUserId: ActorId,
+      bannerId: 'banner-1',
+      partnerContact: null,
+      displayOrder: 3,
+    });
+
+    expect(repository.update).toHaveBeenCalledWith({
+      bannerId: 'banner-1',
+      changes: { displayOrder: 3 },
+    });
+  });
+
+  it('hàng CAMPAIGN: lỗi chỉ kể trường thật sự bị đổi', async () => {
+    const repository = makeRepository();
+    const current = banner({ sourceType: 'CAMPAIGN', sourceId: 'campaign-1' });
+    repository.findByGlobalId.mockResolvedValue(current);
+
+    const error = await new UpdateSponsorBannerUseCase(
+      repository,
+      makeAdmin(true),
+    )
+      .handle({
+        actorUserId: ActorId,
+        bannerId: 'banner-1',
+        targetUrl: 'https://khac.vn',
+        partnerName: current.partnerName,
+        partnerContact: current.partnerContact,
+      })
+      .catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ValidationFailedException);
+    expect(String(error)).toContain('targetUrl');
+    expect(String(error)).not.toContain('partnerName');
+    expect(repository.update).not.toHaveBeenCalled();
+  });
+
   it('hàng CAMPAIGN: Admin đổi thứ tự được, không đụng trạng thái duyệt', async () => {
     const repository = makeRepository();
     repository.findByGlobalId.mockResolvedValue(
