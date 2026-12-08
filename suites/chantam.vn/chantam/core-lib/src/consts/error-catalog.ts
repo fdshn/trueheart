@@ -1948,4 +1948,41 @@ export const CoreErrors = defineErrorCatalog(ErrorOrigin, {
     httpStatus: HttpStatus.CONFLICT,
     message: () => 'Lượt ghi nhận này đã được xử lý',
   },
+
+  CONSENT_REQUIRED: {
+    code: ErrorCodes.CONSENT_REQUIRED,
+    httpStatus: HttpStatus.BAD_REQUEST,
+    message: () => 'Phải đồng ý Điều khoản & Chính sách dữ liệu',
+  },
+
+  CONSENT_DOCUMENT_OUTDATED: {
+    code: ErrorCodes.CONSENT_DOCUMENT_OUTDATED,
+    httpStatus: HttpStatus.CONFLICT,
+    message: () => 'Điều khoản đã có phiên bản mới — tải lại và đồng ý bản mới',
+  },
+
+  CONSENT_DOCUMENT_NOT_FOUND: {
+    code: ErrorCodes.CONSENT_DOCUMENT_NOT_FOUND,
+    httpStatus: HttpStatus.NOT_FOUND,
+    message: () => 'Không tìm thấy văn bản điều khoản',
+  },
+
+  CONSENT_NOT_WITHDRAWABLE: {
+    code: ErrorCodes.CONSENT_NOT_WITHDRAWABLE,
+    httpStatus: HttpStatus.BAD_REQUEST,
+    message: () =>
+      'Không rút được đồng ý bắt buộc — muốn ngừng thì xoá tài khoản',
+  },
+
+  CONSENT_DOCUMENT_NOT_DRAFT: {
+    code: ErrorCodes.CONSENT_DOCUMENT_NOT_DRAFT,
+    httpStatus: HttpStatus.CONFLICT,
+    message: () => 'Văn bản đã công bố không sửa được — tạo phiên bản mới',
+  },
+
+  LOCATION_CONSENT_REQUIRED: {
+    code: ErrorCodes.LOCATION_CONSENT_REQUIRED,
+    httpStatus: HttpStatus.FORBIDDEN,
+    message: () => 'Cần đồng ý chia sẻ vị trí trước khi lưu vị trí mặc định',
+  },
 });
