@@ -1,6 +1,7 @@
 import {
   ConsentDocumentNotDraftException,
   ConsentDocumentNotFoundException,
+  ConsentDocumentOutdatedException,
 } from '@/domain/exceptions';
 import {
   IConsentDocumentRow,
@@ -165,14 +166,32 @@ export class ConsentRepository implements IConsentRepository {
     actorUserId: string,
   ): Promise<IConsentDocumentRow> {
     return this.manager.transaction(async (manager) => {
+      const [target] = await manager.query<{ purpose: ConsentPurpose }[]>(
+        `SELECT purpose FROM consent_documents WHERE global_id = $1`,
+        [documentId],
+      );
+      if (!target) throw new ConsentDocumentNotFoundException();
+      // Hai lần công bố CÙNG mục đích xếp hàng ở đây (khoá theo mục đích, nhả khi transaction
+      // kết thúc). Không có nó, lần sau đụng index "một bản PUBLISHED" và ra 500.
+      await manager.query(
+        `SELECT pg_advisory_xact_lock(hashtext('consent_documents:' || $1))`,
+        [target.purpose],
+      );
       const [draft] = await manager.query<IDocumentRow[]>(
         `SELECT ${DocumentColumns} FROM consent_documents
           WHERE global_id = $1 FOR UPDATE`,
         [documentId],
       );
-      if (!draft) throw new ConsentDocumentNotFoundException();
       if (draft.status !== 'DRAFT')
         throw new ConsentDocumentNotDraftException();
+      // Bản nháp cũ hơn bản đã từng công bố không được đè văn bản pháp lý mới hơn.
+      const [newest] = await manager.query<{ version: number | null }[]>(
+        `SELECT max(version) AS version FROM consent_documents
+          WHERE purpose = $1 AND status <> 'DRAFT'`,
+        [draft.purpose],
+      );
+      if (newest?.version != null && Number(newest.version) > draft.version)
+        throw new ConsentDocumentOutdatedException();
 
       const retired = await updateReturning<{ global_id: string }>(
         manager,
@@ -281,13 +300,19 @@ export class ConsentRepository implements IConsentRepository {
               params.source === 'ADMIN_MIGRATION');
       if (unchanged) return { recorded: false };
 
+      // Rút là rút CÁI ĐÃ ĐỒNG Ý: dòng rút trỏ văn bản của dòng đồng ý đọc dưới khoá, không
+      // trỏ văn bản client gửi (có thể đã cũ, hoặc là bản nháp/bản mới chưa từng đồng ý).
+      const documentId =
+        params.decision === 'WITHDRAWN' && latest
+          ? latest.document_id
+          : params.documentId;
       await manager.query(
         `INSERT INTO user_consents
            (user_id, document_id, purpose, decision, source, ip_hash, device_hash)
          VALUES ($1, $2, $3, $4, $5, $6, $7)`,
         [
           params.userId,
-          params.documentId,
+          documentId,
           document.purpose,
           params.decision,
           params.source,
@@ -357,5 +382,29 @@ export class ConsentRepository implements IConsentRepository {
       [userId],
     );
     return row?.ok === true;
+  }
+
+  public async saveDefaultLocationIfConsented(
+    userId: string,
+    location: { lat: number; lng: number },
+  ): Promise<boolean> {
+    return this.manager.transaction(async (manager) => {
+      // Cùng khoá với `recordDecision`: lần rút chen vào phải chờ lần ghi này xong (rồi xoá
+      // vị trí), hoặc lần ghi này chờ lần rút xong (rồi thấy WITHDRAWN và không ghi).
+      await manager.query(
+        `SELECT 1 FROM users WHERE global_id = $1 FOR UPDATE`,
+        [userId],
+      );
+      const saved = await updateReturning<{ global_id: string }>(
+        manager,
+        `UPDATE users
+            SET default_location =
+                  ST_SetSRID(ST_MakePoint($2::float8, $3::float8), 4326)::geography
+          WHERE global_id = $1 AND ${latestConsentGrantedSql('$1::uuid', 'LOCATION')}
+          RETURNING global_id`,
+        [userId, location.lng, location.lat],
+      );
+      return saved.length > 0;
+    });
   }
 }

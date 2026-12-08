@@ -114,8 +114,9 @@ export class UpdateOwnProfileUseCase implements IUpdateOwnProfileUseCase {
       // đường đặt lại mật khẩu.
       if (email !== user.email) update.emailVerifiedAt = null;
     }
-    if (profileUpdate.defaultLocation !== undefined)
-      update.defaultLocation = profileUpdate.defaultLocation;
+    // Xoá vị trí đi đường chung. Lưu vị trí thì đi `saveDefaultLocationIfConsented` bên dưới:
+    // kiểm đồng ý và ghi phải cùng một khoá, không thì lần rút chen giữa để sót vị trí.
+    if (profileUpdate.defaultLocation === null) update.defaultLocation = null;
 
     if (profileUpdate.phone !== undefined) {
       // Nắn về E.164 TRƯỚC khi so trùng và trước khi lưu. Index UNIQUE so
@@ -210,6 +211,15 @@ export class UpdateOwnProfileUseCase implements IUpdateOwnProfileUseCase {
         );
       }
     }
+
+    if (
+      profileUpdate.defaultLocation &&
+      !(await this.consents?.saveDefaultLocationIfConsented(
+        command.userId,
+        profileUpdate.defaultLocation,
+      ))
+    )
+      throw new LocationConsentRequiredException();
 
     await this.userRepository.update({ globalId: command.userId }, update);
 

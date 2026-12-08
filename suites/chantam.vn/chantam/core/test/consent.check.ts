@@ -500,6 +500,137 @@ async function main(): Promise<void> {
       [userId(11)],
     );
     check('C2 và không còn tài khoản nào sót lại', orphan.total === '0');
+
+    console.log('\nD. Chạy đua (soát cuối)');
+    await dataSource.query(
+      `INSERT INTO users (global_id, username, password_hash, rank, status)
+       VALUES ($1, 'chuadongy', 'x', 'MEMBER', 'ACTIVE'),
+              ($2, 'dongyroirut', 'x', 'MEMBER', 'ACTIVE')`,
+      [userId(30), userId(31)],
+    );
+    const locationOf = async (user: string) =>
+      (
+        await dataSource.query<{ has: boolean }[]>(
+          `SELECT default_location IS NOT NULL AS has FROM users WHERE global_id = $1`,
+          [user],
+        )
+      )[0].has;
+    const point = { lat: 10.78, lng: 106.7 };
+    const grantLocation = (user: string) =>
+      consents.recordDecision({
+        userId: user,
+        documentId: location.global_id,
+        decision: 'GRANTED',
+        source: 'IN_APP',
+        ipHash: null,
+        deviceHash: null,
+      });
+    const withdrawLocation = (user: string, documentId: string) =>
+      consents.recordDecision({
+        userId: user,
+        documentId,
+        decision: 'WITHDRAWN',
+        source: 'IN_APP',
+        ipHash: null,
+        deviceHash: null,
+      });
+
+    const savedWithout = await consents.saveDefaultLocationIfConsented(
+      userId(30),
+      point,
+    );
+    const savedWithdrawn = await consents.saveDefaultLocationIfConsented(
+      userId(3),
+      point,
+    );
+    check(
+      'D1 chưa đồng ý / đã rút thì KHÔNG lưu vị trí',
+      !savedWithout &&
+        !savedWithdrawn &&
+        !(await locationOf(userId(30))) &&
+        !(await locationOf(userId(3))),
+    );
+    await grantLocation(userId(31));
+    const savedGranted = await consents.saveDefaultLocationIfConsented(
+      userId(31),
+      point,
+    );
+    check(
+      'D1 đã đồng ý thì lưu vị trí',
+      savedGranted && (await locationOf(userId(31))),
+    );
+    // Lưu và rút cùng lúc: thứ tự nào thì cuối cùng cũng không còn vị trí.
+    const [, raced] = await Promise.all([
+      withdrawLocation(userId(31), location.global_id),
+      consents.saveDefaultLocationIfConsented(userId(31), point),
+    ]);
+    check(
+      'D1 lưu chạy đua với rút không để sót vị trí',
+      !(await locationOf(userId(31))),
+      `save trả ${raced}`,
+    );
+
+    await grantLocation(userId(31));
+    const locationDraft = await consents.createDraft({
+      purpose: 'LOCATION',
+      title: 'Vị trí v2',
+      summary: 'Tóm tắt',
+      content: 'Nội dung',
+      contentHash: 'hash-loc-v2',
+      actorUserId: userId(4),
+    });
+    await withdrawLocation(userId(31), locationDraft.documentId);
+    const [withdrawRow] = await dataSource.query<{ document_id: string }[]>(
+      `SELECT document_id FROM user_consents
+        WHERE user_id = $1 AND purpose = 'LOCATION' ORDER BY id DESC LIMIT 1`,
+      [userId(31)],
+    );
+    check(
+      'D2 dòng rút trỏ đúng văn bản người đó đã đồng ý',
+      withdrawRow.document_id === location.global_id,
+      withdrawRow.document_id,
+    );
+
+    const termsDraft = (label: string) =>
+      consents.createDraft({
+        purpose: 'TERMS_AND_PRIVACY',
+        title: `Điều khoản ${label}`,
+        summary: 'Tóm tắt',
+        content: `Nội dung ${label}`,
+        contentHash: `hash-${label}`,
+        actorUserId: userId(4),
+      });
+    const older = await termsDraft('cu');
+    const newer = await termsDraft('moi');
+    await consents.publish(newer.documentId, userId(4));
+    await expectReject(
+      'D3 không công bố được bản nháp cũ hơn bản đang hiệu lực',
+      () => consents.publish(older.documentId, userId(4)),
+      new ConsentDocumentOutdatedException().message,
+    );
+    const raceA = await termsDraft('dua-a');
+    const raceB = await termsDraft('dua-b');
+    const racedPublish = await Promise.allSettled([
+      consents.publish(raceA.documentId, userId(4)),
+      consents.publish(raceB.documentId, userId(4)),
+    ]);
+    const unexpected = racedPublish.filter(
+      (result) =>
+        result.status === 'rejected' &&
+        !(result.reason instanceof ConsentDocumentOutdatedException),
+    );
+    const [publishedTerms] = await dataSource.query<{ total: string }[]>(
+      `SELECT count(*)::text AS total FROM consent_documents
+        WHERE purpose = 'TERMS_AND_PRIVACY' AND status = 'PUBLISHED'`,
+    );
+    check(
+      'D3 công bố hai bản nháp cùng lúc không ra lỗi lạ, còn đúng một bản hiệu lực',
+      unexpected.length === 0 && publishedTerms.total === '1',
+      unexpected
+        .map((result) => String((result as PromiseRejectedResult).reason))
+        .join('; ')
+        .slice(0, 160),
+    );
   } finally {
     for (const source of opened.reverse())
       if (source.isInitialized) await source.destroy();

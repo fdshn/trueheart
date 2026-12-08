@@ -348,10 +348,16 @@ describe('UpdateOwnProfileUseCase', () => {
 describe('UpdateOwnProfileUseCase — vị trí mặc định cần đồng ý LOCATION', () => {
   const Hanoi = { lat: 21.028, lng: 105.835 };
 
-  function build(consented: boolean | 'missing') {
+  function build(
+    consented: boolean | 'missing',
+    stillConsentedAtWrite = consented === true,
+  ) {
     const repository = makeRepository(makeUser({ defaultLocation: null }));
     const consents = {
       hasEffectiveConsent: jest.fn(async () => consented === true),
+      saveDefaultLocationIfConsented: jest.fn(
+        async () => stillConsentedAtWrite,
+      ),
     };
     const useCase = new UpdateOwnProfileUseCase(
       repository as never,
@@ -377,18 +383,45 @@ describe('UpdateOwnProfileUseCase — vị trí mặc định cần đồng ý L
     expect(repository.update).not.toHaveBeenCalled();
   });
 
-  it('đã đồng ý thì lưu bình thường', async () => {
-    const { useCase, repository } = build(true);
+  it('đã đồng ý thì lưu qua đường kiểm-và-ghi dưới khoá, không qua update chung', async () => {
+    const { useCase, repository, consents } = build(true);
 
     await useCase.handle({
       userId: UserId,
       profile: { defaultLocation: Hanoi },
     });
 
+    expect(consents.saveDefaultLocationIfConsented).toHaveBeenCalledWith(
+      UserId,
+      Hanoi,
+    );
+    expect(repository.update).toHaveBeenCalledWith({ globalId: UserId }, {});
+  });
+
+  it('gửi vị trí kèm field khác thì field khác vẫn đi update chung, vị trí thì không', async () => {
+    const { useCase, repository } = build(true);
+
+    await useCase.handle({
+      userId: UserId,
+      profile: { defaultLocation: Hanoi, fullName: 'Tên Mới' },
+    });
+
     expect(repository.update).toHaveBeenCalledWith(
       { globalId: UserId },
-      expect.objectContaining({ defaultLocation: Hanoi }),
+      { fullName: 'Tên Mới' },
     );
+  });
+
+  it('rút đồng ý chen giữa lúc kiểm và lúc ghi thì báo lỗi, không lưu gì thêm', async () => {
+    const { useCase, repository } = build(true, false);
+
+    await expect(
+      useCase.handle({
+        userId: UserId,
+        profile: { defaultLocation: Hanoi, fullName: 'Tên Mới' },
+      }),
+    ).rejects.toBeInstanceOf(LocationConsentRequiredException);
+    expect(repository.update).not.toHaveBeenCalled();
   });
 
   it('xoá vị trí (null) luôn được, không cần đồng ý', async () => {

@@ -74,6 +74,15 @@ export interface IConsentRepository {
     userId: string,
     purpose: ConsentPurpose,
   ): Promise<boolean>;
+  /**
+   * Lưu vị trí mặc định CHỈ KHI đang đồng ý `LOCATION`, kiểm và ghi dưới cùng khoá dòng
+   * `users` với `recordDecision` — rút đồng ý chen giữa không để sót vị trí. `false` = không
+   * đồng ý, không ghi gì.
+   */
+  saveDefaultLocationIfConsented(
+    userId: string,
+    location: { lat: number; lng: number },
+  ): Promise<boolean>;
 }
 
 export const IConsentRepository = Symbol('IConsentRepository');
