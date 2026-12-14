@@ -409,7 +409,10 @@ Lưu trong `details` (JSONB). Mỗi loại chỉ mang đúng trường của mì
 | `CLASSIFIED` | `price` (VND), `condition` | **Có** |
 | `CLASSIFIED` | `negotiable` | Không — mặc định `false` |
 | `CLASSIFIED` | `marketPrice` (VND, giá thị trường tham khảo) | Không |
+| `CLASSIFIED` | `paymentMethods` (mảng `CASH`/`BANK_TRANSFER`, từ 14/12) | **Có** — ít nhất một; lưu đã khử trùng lặp, theo thứ tự `CASH`, `BANK_TRANSFER`; loại khác gửi thì `400` |
 | Còn lại | — | — |
+
+Tin `CLASSIFIED` tạo trước 14/12 có thể **thiếu** `details.paymentMethods` cho tới khi người bán sửa — client phải coi khoá vắng mặt là "chưa khai", không được giả định luôn có mảng.
 
 `isSos` nằm ở **thân bài**, không trong `details`, vì nó tham gia lọc và sắp xếp trên bảng
 tin. Gửi `isSos: true` mà Rank chưa được phép thì trả `POST_SOS_NOT_ALLOWED` (403) — quyền
@@ -506,6 +509,7 @@ theo loại. `postType`, `status`, `authorId` và hạn đăng vẫn do server g
 | Trường | Chỉ áp dụng cho | Kiểm thêm |
 | --- | --- | --- |
 | `price`, `negotiable` | `CLASSIFIED` | — |
+| `paymentMethods` | `CLASSIFIED` | Bỏ trống = giữ nguyên; không xoá được — `null` hoặc mảng rỗng → `400` |
 | `estimatedValue` | `OFFER` | — |
 | `condition` | `OFFER` và `CLASSIFIED` | — |
 | `requirements` | `OFFER` và `WANTED` | Bỏ trống = giữ nguyên; `null` hoặc chuỗi trắng = xoá; ≤ 500 ký tự |
@@ -647,6 +651,7 @@ không, `me` bị nuốt thành một `postId` và route tĩnh không bao giờ 
 
 - **Bảo mật tác giả ([F80](./FEATURES.md#f80--bảo-vệ-thông-tin-người-cho--contact-info-gating))**: `author` mang `id`, `username`, `fullName`, `avatarUrl`, `rank`, `joinedAt`. **`fullName` công khai từ 25/10** — chủ dự án đảo CHỐT-11 (mục 16). Tuyệt đối không trả `phone` hay địa chỉ cụ thể ra kênh công khai.
 - **Thông tin liên lạc (`contactInfo`)**: Chứa `phone` và `address`. CHỈ hiển thị khi caller là chính tác giả (`authorId == currentUserId`) hoặc là người nhận (receiver) đã được duyệt chính thức trong giao dịch đang ở trạng thái `DELIVERING` hoặc `COMPLETED`. Mọi đối tượng khác nhận `contactInfo: null`.
+- **Số người đã xem (`viewCount`, từ 14/12)**: mỗi tài khoản đã đăng nhập tính **một lần** cho mỗi bài; chủ bài và khách ẩn danh không tính. Lượt mở chi tiết này của người xem mới được ghi trước khi trả, nên con số đã gồm chính họ. Đếm ở bảng `post_views`, không đụng `updated_at`. `viewCount` cũng có ở `/posts/nearby`, `/posts/me` và danh sách bài của một người dùng.
 - **Thống kê tương tác**: Trả về `reactionCount` (tổng người đã bày tỏ, mọi loại), `myReaction` (loại của caller, `null` khi chưa bày tỏ hoặc chưa đăng nhập) và `reactionBreakdown` (số lượt từng loại, đủ để hiện mấy biểu tượng dẫn đầu như Facebook).
 - **Toạ độ cho chính chủ (chốt 28/09)**: Khi `currentUserId == authorId`, response trả **toạ độ
   THẬT** và `isLocationApproximate: false`. Mọi người khác vẫn nhận toạ độ đã làm nhiễu. Chủ bài

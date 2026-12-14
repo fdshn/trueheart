@@ -282,6 +282,7 @@ export class GetNearbyPostsUseCase implements IGetNearbyPostsUseCase {
           reactionCount: post.reactionCount,
           commentCount: post.commentCount,
           shareCount: post.shareCount,
+          viewCount: post.viewCount,
           myReaction: myReactions.get(post.globalId) ?? null,
         };
       }),

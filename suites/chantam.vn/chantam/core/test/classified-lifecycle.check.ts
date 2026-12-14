@@ -351,6 +351,7 @@ async function main(): Promise<void> {
       reactionCount: 0,
       commentCount: 0,
       shareCount: 0,
+      viewCount: 0,
       isSos: false,
       deliveryMethod: null,
       shipPayer: null,

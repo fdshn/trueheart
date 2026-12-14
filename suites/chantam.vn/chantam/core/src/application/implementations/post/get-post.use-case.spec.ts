@@ -42,6 +42,7 @@ function makePost(overrides: Partial<IPostEntity> = {}): IPostEntity {
     reactionCount: 12,
     commentCount: 3,
     shareCount: 1,
+    viewCount: 0,
     isSos: false,
     deliveryMethod: null,
     shipPayer: null,
@@ -142,6 +143,7 @@ describe('GetPostUseCase', () => {
     config.web.publicBaseUrl = 'https://chantam.vn/';
     const result = await new GetPostUseCase(
       {
+        recordView: jest.fn().mockResolvedValue(null),
         findPublicByGlobalId: jest.fn().mockResolvedValue(makePost()),
       } as unknown as IPostRepository,
       {
@@ -169,6 +171,7 @@ describe('GetPostUseCase', () => {
       transactions.hasLiveForPost.mockResolvedValue(live);
       const result = await new GetPostUseCase(
         {
+          recordView: jest.fn().mockResolvedValue(null),
           findPublicByGlobalId: jest.fn().mockResolvedValue(post),
         } as unknown as IPostRepository,
         {
@@ -187,6 +190,7 @@ describe('GetPostUseCase', () => {
   );
   it('áp dụng geo jitter cho toạ độ trả ra qua kênh public và bảo vệ quyền riêng tư (họ tên công khai từ 25/10)', async () => {
     const postRepository = {
+      recordView: jest.fn().mockResolvedValue(null),
       findPublicByGlobalId: jest.fn().mockResolvedValue(makePost()),
     } as unknown as jest.Mocked<IPostRepository>;
     const postMediaRepository = {
@@ -236,6 +240,7 @@ describe('GetPostUseCase', () => {
 
   it('tiết lộ contactInfo khi người xem là receiver đã được chọn', async () => {
     const postRepository = {
+      recordView: jest.fn().mockResolvedValue(null),
       findPublicByGlobalId: jest.fn().mockResolvedValue(makePost()),
     } as unknown as jest.Mocked<IPostRepository>;
     const postMediaRepository = {
@@ -279,6 +284,7 @@ describe('GetPostUseCase', () => {
     // vẫn lệch ~300 m. Tức app đưa họ số nhà rồi chỉ sai chỗ để đi tới.
     const post = makePost();
     const postRepository = {
+      recordView: jest.fn().mockResolvedValue(null),
       findPublicByGlobalId: jest.fn().mockResolvedValue(post),
     } as unknown as jest.Mocked<IPostRepository>;
     const giftTransactionRepository = {
@@ -308,6 +314,7 @@ describe('GetPostUseCase', () => {
 
   it('người ngoài đăng nhập vẫn chỉ thấy toạ độ đã làm nhiễu', async () => {
     const postRepository = {
+      recordView: jest.fn().mockResolvedValue(null),
       findPublicByGlobalId: jest.fn().mockResolvedValue(makePost()),
     } as unknown as jest.Mocked<IPostRepository>;
 
@@ -334,6 +341,7 @@ describe('GetPostUseCase', () => {
     // khác. Nên `myReaction` nói người gọi đang để gì, `reactionCount` nói tổng
     // bao nhiêu người bày tỏ, và không có con số thứ ba nào cả.
     const postRepository = {
+      recordView: jest.fn().mockResolvedValue(null),
       findPublicByGlobalId: jest.fn().mockResolvedValue(makePost()),
     } as unknown as jest.Mocked<IPostRepository>;
     const postMediaRepository = {
@@ -389,6 +397,7 @@ describe('GetPostUseCase', () => {
 
   it('trả media đã xếp thứ tự với public URL', async () => {
     const postRepository = {
+      recordView: jest.fn().mockResolvedValue(null),
       findPublicByGlobalId: jest.fn().mockResolvedValue(makePost()),
     } as unknown as jest.Mocked<IPostRepository>;
     const postMediaRepository = {
@@ -449,6 +458,7 @@ describe('GetPostUseCase', () => {
 
   it('coi pending, rejected hoặc deleted là không tồn tại khi repository không trả kết quả', async () => {
     const postRepository = {
+      recordView: jest.fn().mockResolvedValue(null),
       findPublicByGlobalId: jest.fn().mockResolvedValue(null),
     } as unknown as jest.Mocked<IPostRepository>;
     const postMediaRepository = {
@@ -538,6 +548,7 @@ describe('GetPostUseCase — ba lớp trạng thái và CTA (12/11)', () => {
     );
     return new GetPostUseCase(
       {
+        recordView: jest.fn().mockResolvedValue(null),
         findPublicByGlobalId: jest
           .fn()
           .mockResolvedValue(makePost(options.post ?? {})),
@@ -647,5 +658,69 @@ describe('GetPostUseCase — ba lớp trạng thái và CTA (12/11)', () => {
     });
     expect(result.cta).toBe('OWNER');
     expect(result.myTransactions).toEqual([]);
+  });
+});
+
+describe('GetPostUseCase — số người đã xem (14/12)', () => {
+  const ViewerId = '33333333-3333-4333-8333-333333333333';
+
+  function makeUseCase(post: IPostEntity, recordView: jest.Mock) {
+    return new GetPostUseCase(
+      {
+        findPublicByGlobalId: jest.fn().mockResolvedValue(post),
+        recordView,
+      } as unknown as IPostRepository,
+      {
+        listByPostId: jest.fn().mockResolvedValue([]),
+      } as unknown as IPostMediaRepository,
+      makeGiftRequestRepo(),
+      makeGiftTransactionRepo(),
+      makeUserRepo(),
+      makeReactions(),
+      makeConfig(),
+    );
+  }
+
+  it('người xem lần đầu: ghi lượt xem và trả số ĐÃ gồm chính họ', async () => {
+    const post = makePost({ viewCount: 4 });
+    const recordView = jest.fn().mockResolvedValue(5);
+
+    const result = await makeUseCase(post, recordView).handle({
+      postId: PostId,
+      currentUserId: ViewerId,
+    });
+
+    expect(recordView).toHaveBeenCalledWith(PostId, ViewerId);
+    expect(result.viewCount).toBe(5);
+    expect(result.post.viewCount).toBe(5);
+  });
+
+  it('người đã xem rồi: không tăng, trả số đang có', async () => {
+    const post = makePost({ viewCount: 4 });
+    const recordView = jest.fn().mockResolvedValue(null);
+
+    const result = await makeUseCase(post, recordView).handle({
+      postId: PostId,
+      currentUserId: ViewerId,
+    });
+
+    expect(result.viewCount).toBe(4);
+  });
+
+  it('chủ bài và khách ẩn danh không được tính', async () => {
+    const post = makePost({ viewCount: 4 });
+    const recordView = jest.fn();
+
+    const own = await makeUseCase(post, recordView).handle({
+      postId: PostId,
+      currentUserId: post.authorId,
+    });
+    const anonymous = await makeUseCase(post, recordView).handle({
+      postId: PostId,
+    });
+
+    expect(recordView).not.toHaveBeenCalled();
+    expect(own.viewCount).toBe(4);
+    expect(anonymous.viewCount).toBe(4);
   });
 });

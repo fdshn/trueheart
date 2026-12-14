@@ -310,6 +310,7 @@ export const SeedPosts: readonly ISeedPost[] = [
       price: 900_000,
       marketPrice: 1_500_000,
       negotiable: false,
+      paymentMethods: ['CASH'],
     },
   },
   {
@@ -328,6 +329,7 @@ export const SeedPosts: readonly ISeedPost[] = [
       condition: 'USED',
       price: 2_500_000,
       negotiable: true,
+      paymentMethods: ['CASH', 'BANK_TRANSFER'],
     },
   },
   // Bài xin ở danh mục PHI VẬT THỂ (2026-12-02): không có chất lượng tối thiểu — app ẩn ô này.

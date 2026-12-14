@@ -17,6 +17,7 @@ import {
   GenericMvpPostTypes,
   GiftPostConditions,
   GiftPostStatuses,
+  PaymentMethods,
   PostSelectionModes,
   PostTypes,
   UserRanks,
@@ -331,6 +332,7 @@ describe('CreatePostUseCase — tin rao vặt CLASSIFIED', () => {
         categoryId: CategoryId,
         price: 5_200_000,
         condition: GiftPostConditions.USED,
+        paymentMethods: [PaymentMethods.CASH],
         location: { lat: 10.7724, lng: 106.698 },
         areaLabel: 'Quận 1, TP.HCM',
         ...overrides,
@@ -390,7 +392,57 @@ describe('CreatePostUseCase — tin rao vặt CLASSIFIED', () => {
       // `details` là `jsonb` không có lược đồ, nên một khóa VẮNG MẶT không nói được
       // là "chưa khai" hay "phiên bản cũ chưa có trường này".
       marketPrice: null,
+      paymentMethods: [PaymentMethods.CASH],
     });
+  });
+
+  it('lưu phương thức thanh toán đã khử trùng lặp, theo thứ tự cố định (14/12)', async () => {
+    const deps = makeDeps();
+
+    await run(
+      deps,
+      classified({
+        paymentMethods: [
+          PaymentMethods.BANK_TRANSFER,
+          PaymentMethods.CASH,
+          PaymentMethods.BANK_TRANSFER,
+        ],
+      }),
+    );
+
+    const saved = deps.posts.createPostWithinQuota.mock.calls[0][2];
+    expect(saved.details.paymentMethods).toEqual([
+      PaymentMethods.CASH,
+      PaymentMethods.BANK_TRANSFER,
+    ]);
+  });
+
+  it.each([[undefined], [[]]])(
+    'tin rao bán thiếu phương thức thanh toán (%p) thì bị từ chối',
+    async (paymentMethods) => {
+      const deps = makeDeps();
+
+      await expect(
+        run(deps, classified({ paymentMethods })),
+      ).rejects.toBeInstanceOf(ValidationFailedException);
+      expect(deps.posts.createPostWithinQuota).not.toHaveBeenCalled();
+    },
+  );
+
+  it('bài không phải rao bán gửi paymentMethods thì bị từ chối', async () => {
+    const deps = makeDeps();
+
+    await expect(
+      run(
+        deps,
+        classified({
+          postType: PostTypes.MERIT,
+          price: undefined,
+          condition: undefined,
+        }),
+      ),
+    ).rejects.toBeInstanceOf(ValidationFailedException);
+    expect(deps.posts.createPostWithinQuota).not.toHaveBeenCalled();
   });
 
   it('lưu giá thị trường khi người bán có khai (CHỐT-05)', async () => {
@@ -626,6 +678,7 @@ describe('CreatePostUseCase · đồng hồ 7 + 30 ngày (CHỐT-10)', () => {
         postOfType(PostTypes.CLASSIFIED, {
           price: 5_200_000,
           condition: GiftPostConditions.USED,
+          paymentMethods: [PaymentMethods.CASH],
           selectionMode: PostSelectionModes.INSTANT,
         }),
       ),
@@ -640,6 +693,7 @@ describe('CreatePostUseCase · đồng hồ 7 + 30 ngày (CHỐT-10)', () => {
       postOfType(PostTypes.CLASSIFIED, {
         price: 5_200_000,
         condition: GiftPostConditions.USED,
+        paymentMethods: [PaymentMethods.CASH],
       }),
     );
 
