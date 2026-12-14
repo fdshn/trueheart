@@ -13,7 +13,10 @@ import {
   IGiftRequestRepository,
   IPostRepository,
 } from '@/domain/ports/repository';
-import { PostTypes } from '@chantam.vn/chantam.core-lib/consts';
+import {
+  PostSelectionModes,
+  PostTypes,
+} from '@chantam.vn/chantam.core-lib/consts';
 import { MaxBatchAcceptRequests } from '@chantam.vn/chantam.core-lib/models';
 import { ValidationFailedException } from '@chantam/service.common-lib/exception';
 import { Inject, Injectable, Optional } from '@nestjs/common';
@@ -77,6 +80,14 @@ export class BatchAcceptRequestsUseCase implements IBatchAcceptRequestsUseCase {
       );
       if (!selectCapability?.allowed) {
         throw new SelectRequesterNotAllowedException();
+      }
+      if (
+        post.postType === PostTypes.OFFER &&
+        post.selectionMode !== PostSelectionModes.MANUAL
+      ) {
+        throw new ValidationFailedException([
+          'Bài đăng ở chế độ chờ hệ thống tự chọn, chủ bài không được chọn tay người nhận',
+        ]);
       }
     }
 

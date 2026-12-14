@@ -22,6 +22,7 @@ function makeDeps(outcome?: unknown, postType = 'OFFER') {
         globalId: PostId,
         authorId: GiverId,
         postType,
+        selectionMode: 'MANUAL',
         deletedAt: null,
       }),
     },

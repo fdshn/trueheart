@@ -54,7 +54,7 @@ function makePost(overrides: Partial<IPostEntity> = {}): IPostEntity {
     charityTransferRequestedAt: null,
     charityTransferNote: null,
     shareCode: 'K7MQ2XRP9A',
-    selectionMode: PostSelectionModes.OPTIMAL,
+    selectionMode: PostSelectionModes.MANUAL,
     selectionDeadline: null,
     createdAt: new Date(),
     updatedAt: new Date(),

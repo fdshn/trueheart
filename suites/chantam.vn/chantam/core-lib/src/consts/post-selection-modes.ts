@@ -26,4 +26,6 @@
 export enum PostSelectionModes {
   INSTANT = 'INSTANT',
   OPTIMAL = 'OPTIMAL',
+  /** Chỉ hạng Kim Cương (SELECT_REQUESTER): chủ bài tự chọn người nhận trong 7 ngày. */
+  MANUAL = 'MANUAL',
 }

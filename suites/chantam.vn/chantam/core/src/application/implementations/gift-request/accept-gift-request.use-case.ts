@@ -18,10 +18,14 @@ import {
 import {
   GiftPostStatuses,
   GiftRequestStatuses,
+  PostSelectionModes,
   PostTypes,
 } from '@chantam.vn/chantam.core-lib/consts';
 import { giftTransactionRoles } from '@chantam.vn/chantam.core-lib/models';
-import { ForbiddenException } from '@chantam/service.common-lib/exception';
+import {
+  ForbiddenException,
+  ValidationFailedException,
+} from '@chantam/service.common-lib/exception';
 import { makeGlobalId } from '@chantam/service.common-lib/utils';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { assertClassifiedTransactionsAllowed } from '../shared/classified-guard';
@@ -99,6 +103,14 @@ export class AcceptGiftRequestUseCase implements IAcceptGiftRequestUseCase {
       );
       if (!selectCapability?.allowed) {
         throw new SelectRequesterNotAllowedException();
+      }
+      if (
+        post.postType === PostTypes.OFFER &&
+        post.selectionMode !== PostSelectionModes.MANUAL
+      ) {
+        throw new ValidationFailedException([
+          'Bài đăng ở chế độ chờ hệ thống tự chọn, chủ bài không được chọn tay người nhận',
+        ]);
       }
     }
 

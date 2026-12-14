@@ -96,7 +96,7 @@ export function postExpiryDateFor(
   postType: PostTypes,
   publishedAt: Date,
 ): Date {
-  if (postType === PostTypes.WANTED)
+  if (postType === PostTypes.WANTED || postType === PostTypes.OFFER)
     return addDays(publishedAt, DefaultWantedAvailableDays);
   return usesSelectionLifecycle(postType)
     ? addDays(publishedAt, SelectionWindowDays + ExtensionWindowDays)
