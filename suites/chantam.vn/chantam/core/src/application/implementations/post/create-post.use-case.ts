@@ -294,8 +294,8 @@ export class CreatePostUseCase implements ICreatePostUseCase {
     // đúng bằng `selection_deadline + 30 ngày`, và phép kiểm nào so hai cột đó sẽ
     // đỏ theo kiểu không lặp lại được.
     const publishedAt = new Date();
-    // Bài Muốn xin sống đúng `availableDay` ngày (16/11); `OFFER` giữ 7 + 30 ngày của
-    // CHỐT-10; loại khác 3 tháng. Hai mốc tính từ CÙNG một `publishedAt`.
+    // `OFFER` và `WANTED` sống đúng `availableDay` ngày (WANTED từ 16/11, OFFER từ 15/12 —
+    // thay 7 + 30 ngày của CHỐT-10); loại khác 3 tháng. Hai mốc tính từ CÙNG một `publishedAt`.
     const wantedDates =
       post.postType === PostTypes.WANTED || post.postType === PostTypes.OFFER
         ? wantedLifecycleDates(
@@ -324,8 +324,8 @@ export class CreatePostUseCase implements ICreatePostUseCase {
         remainingQuantity: totalQuantity,
         unit: post.unit ?? null,
         details: buildPostDetails(post),
-        // `OFFER`: 37 ngày (7 xét + 30 mở rộng, CHỐT-10). `WANTED`: `availableDay` ngày.
-        // Loại khác giữ 3 tháng của CHỐT-05/07.
+        // `OFFER`/`WANTED`: `availableDay` ngày (mặc định 30). Loại khác giữ 3 tháng của
+        // CHỐT-05/07.
         expiresAt:
           wantedDates?.expiresAt ??
           postExpiryDateFor(post.postType, publishedAt),

@@ -4,6 +4,7 @@ import {
   IBatchAcceptRequestsUseCase,
 } from '@/application/contracts/gift-request';
 import {
+  ManualSelectionRequiredException,
   PostNotFoundException,
   SelectRequesterNotAllowedException,
 } from '@/domain/exceptions';
@@ -85,9 +86,7 @@ export class BatchAcceptRequestsUseCase implements IBatchAcceptRequestsUseCase {
         post.postType === PostTypes.OFFER &&
         post.selectionMode !== PostSelectionModes.MANUAL
       ) {
-        throw new ValidationFailedException([
-          'Bài đăng ở chế độ chờ hệ thống tự chọn, chủ bài không được chọn tay người nhận',
-        ]);
+        throw new ManualSelectionRequiredException();
       }
     }
 

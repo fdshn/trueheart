@@ -1,5 +1,6 @@
 import {
   ClassifiedTransactionNotSupportedException,
+  ManualSelectionRequiredException,
   SelectRequesterNotAllowedException,
 } from '@/domain/exceptions';
 import { IGiftRequestRepository } from '@/domain/ports/repository';
@@ -15,14 +16,18 @@ const ReqB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const UserA = 'a1111111-1111-4111-8111-111111111111';
 const UserB = 'b1111111-1111-4111-8111-111111111111';
 
-function makeDeps(outcome?: unknown, postType = 'OFFER') {
+function makeDeps(
+  outcome?: unknown,
+  postType = 'OFFER',
+  selectionMode = 'MANUAL',
+) {
   return {
     posts: {
       findOneBy: jest.fn().mockResolvedValue({
         globalId: PostId,
         authorId: GiverId,
         postType,
-        selectionMode: 'MANUAL',
+        selectionMode,
         deletedAt: null,
       }),
     },
@@ -317,4 +322,22 @@ describe('BatchAcceptRequestsUseCase · quyền chọn tay (CHỐT-10)', () => {
       expect.objectContaining({ postType: 'WANTED', trigger: 'MANUAL' }),
     );
   });
+});
+
+describe('BatchAcceptRequestsUseCase · chỉ bài MANUAL mới chọn tay (15/12)', () => {
+  it.each(['OPTIMAL', 'INSTANT'])(
+    'bài OFFER %s bị chặn, không chạm tới lô',
+    async (mode) => {
+      const deps = makeDeps(undefined, 'OFFER', mode);
+
+      await expect(
+        build(deps).handle({
+          postId: PostId,
+          userId: GiverId,
+          requestIds: [ReqA],
+        }),
+      ).rejects.toBeInstanceOf(ManualSelectionRequiredException);
+      expect(deps.repo.acceptRequestsBatch).not.toHaveBeenCalled();
+    },
+  );
 });

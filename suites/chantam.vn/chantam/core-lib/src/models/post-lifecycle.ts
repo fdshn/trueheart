@@ -3,8 +3,8 @@ import { PostTypes } from '../consts';
 /**
  * Bài đăng sống 3 tháng kể từ lúc được duyệt (CHỐT-05, CHỐT-07).
  *
- * **KHÔNG áp cho `OFFER`/`WANTED` nữa** — CHỐT-10 cho `OFFER` vòng đời 7 + 30 ngày, và từ
- * 16/11 `WANTED` sống `availableDay` ngày (1–30, mặc định 30). Dùng `postExpiryDateFor` thay vì gọi `postExpiryDate` trực tiếp.
+ * **KHÔNG áp cho `OFFER`/`WANTED` nữa** — cả hai sống `availableDay` ngày (1–30, mặc định
+ * 30): `WANTED` từ 16/11, `OFFER` từ 15/12. Dùng `postExpiryDateFor` thay vì gọi `postExpiryDate` trực tiếp.
  */
 export const PostLifetimeMonths = 3;
 
@@ -19,17 +19,10 @@ export const PostLifetimeMonths = 3;
 export const SelectionWindowDays = 7;
 
 /**
- * Giai đoạn mở rộng, TỰ ĐỘNG khi hết hạn xét mà chưa ghép được ai (CHỐT-10).
+ * Bài có hạn xét 7 ngày và sống `availableDay` ngày (mặc định 30) thay vì 3 tháng.
  *
- * Đây là thứ thay thế chế độ `EXTENDED` cũ: không còn ai chọn nó, mọi bài `OFFER` chưa
- * ghép được đều được thêm khoảng này. Bài `WANTED` KHÔNG có giai đoạn này từ 16/11 —
- * xem `wantedLifecycleDates`. Trong khoảng đó bài **vẫn nhận phản hồi**
- * và vẫn áp cơ chế ghép — nó không phải một giai đoạn chờ chết.
- */
-export const ExtensionWindowDays = 30;
-
-/**
- * Bài đi theo vòng đời 7 + 30 ngày thay vì 3 tháng (CHỐT-10).
+ * Từ 15/12 cả `OFFER` lẫn `WANTED` sống đúng `availableDay` ngày; giai đoạn mở rộng 30 ngày
+ * tự động của CHỐT-10 (7 + 30 = 37 ngày cho `OFFER`) không còn.
  *
  * Tách thành một hàm có tên chứ không rải `=== OFFER` khắp nơi: hiện có ba chỗ
  * phải trả lời câu này (đặt hạn lúc đăng, hạn dự phòng lúc kiểm duyệt, và vòng
@@ -83,23 +76,17 @@ export function selectionDeadlineFrom(publishedAt: Date): Date {
 /**
  * Mốc hết hạn theo LOẠI bài.
  *
- * `OFFER`: 7 + 30 = **37 ngày** từ lúc đăng. `WANTED`: **30 ngày** mặc định từ 16/11 — người
- * đăng chọn được 1–30 (`availableDay`, xem `wantedLifecycleDates`), và đây là con số khi họ
- * không chọn, nên hạn dự phòng ở đường Admin và hạn của bài tạo qua API không thể lệch nhau.
- * Mọi loại khác giữ 3 tháng của CHỐT-05/CHỐT-07.
- *
- * Giai đoạn mở rộng **không cần cột trạng thái mới**: nó chính là khoảng giữa
- * `selection_deadline` và `expires_at`. Thêm một cờ `IS_EXTENDED` là thêm một
- * nguồn sự thật thứ hai cho một điều đã suy ra được từ hai cái mốc.
+ * `OFFER` và `WANTED`: **30 ngày** mặc định — người đăng chọn được 1–30 (`availableDay`, xem
+ * `wantedLifecycleDates`). `WANTED` từ 16/11; `OFFER` từ 15/12, thay vòng đời 7 + 30 = 37 ngày
+ * của CHỐT-10. Đây là con số khi người đăng không chọn, nên hạn dự phòng ở đường Admin và hạn
+ * của bài tạo qua API không thể lệch nhau. Mọi loại khác giữ 3 tháng của CHỐT-05/CHỐT-07.
  */
 export function postExpiryDateFor(
   postType: PostTypes,
   publishedAt: Date,
 ): Date {
-  if (postType === PostTypes.WANTED || postType === PostTypes.OFFER)
-    return addDays(publishedAt, DefaultWantedAvailableDays);
   return usesSelectionLifecycle(postType)
-    ? addDays(publishedAt, SelectionWindowDays + ExtensionWindowDays)
+    ? addDays(publishedAt, DefaultWantedAvailableDays)
     : postExpiryDate(publishedAt);
 }
 
@@ -107,10 +94,10 @@ export function postExpiryDateFor(
 export const PostMaxRenewals = 1;
 
 /**
- * Thời gian tồn tại người đăng bài `WANTED` tự chọn (16/11), tính bằng ngày từ lúc đăng.
+ * Thời gian tồn tại người đăng tự chọn, tính bằng ngày từ lúc đăng — bài `WANTED` từ 16/11,
+ * bài `OFFER` từ 15/12. Thay vòng đời 7 + 30 ngày của CHỐT-10: không gửi thì 30 ngày.
  *
- * Thay vòng đời 7 + 30 ngày của CHỐT-10 cho riêng `WANTED`: không gửi thì 30 ngày — tức
- * bài Muốn Nhận mặc định sống 30 ngày chứ không còn 37.
+ * Tên giữ tiền tố `Wanted` vì đã được dùng ở nhiều nơi; nó áp cho cả `OFFER`.
  */
 export const MinWantedAvailableDays = 1;
 export const MaxWantedAvailableDays = 30;

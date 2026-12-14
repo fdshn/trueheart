@@ -1053,7 +1053,8 @@ describe('CreatePostUseCase · phí ship và thời gian tồn tại WANTED (16/
       selectionMode: PostSelectionModes.MANUAL,
     });
 
-    const raw = deps.posts.createPostWithinQuota.mock.calls[0][2] as unknown as {
+    const raw = deps.posts.createPostWithinQuota.mock
+      .calls[0][2] as unknown as {
       selectionMode: PostSelectionModes;
     };
     expect(raw.selectionMode).toBe(PostSelectionModes.MANUAL);

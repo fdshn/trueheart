@@ -2,7 +2,6 @@ import { PostTypes } from '../consts';
 import * as lifecycle from './post-lifecycle';
 import {
   DefaultWantedAvailableDays,
-  ExtensionWindowDays,
   PostLifetimeMonths,
   addMonthsClamped,
   postExpiryDate,
@@ -88,20 +87,16 @@ describe('vòng đời 7 + 30 ngày của CHỐT-10', () => {
     ]).toEqual([9, 30, 0]);
   });
 
-  it('OFFER hết hạn sau đúng 37 ngày = 7 xét + 30 mở rộng', () => {
+  it('OFFER mặc định 30 ngày từ 15/12 — không còn 7 + 30 của CHỐT-10', () => {
+    // Hạn dự phòng ở đường Admin phải cùng con số với bài OFFER tạo qua API không gửi
+    // `availableDay`.
     expect(postExpiryDateFor(PostTypes.OFFER, publishedAt).toISOString()).toBe(
-      '2026-11-17T09:30:00.000Z',
+      '2026-11-10T09:30:00.000Z',
     );
-  });
-
-  it('và mốc hết hạn ĐÚNG BẰNG hạn xét cộng 30 ngày', () => {
-    // Giai đoạn mở rộng không có cột trạng thái riêng — nó CHÍNH LÀ khoảng giữa
-    // hai cái mốc này. Nếu hai con số rời nhau thì "30 ngày mở rộng" thành một
-    // lời hứa không ai kiểm được, và một cờ `IS_EXTENDED` sẽ được thêm vào để bù.
     expect(
       postExpiryDateFor(PostTypes.OFFER, publishedAt).getTime() -
-        selectionDeadlineFrom(publishedAt).getTime(),
-    ).toBe(ExtensionWindowDays * 24 * 60 * 60 * 1000);
+        publishedAt.getTime(),
+    ).toBe(DefaultWantedAvailableDays * 24 * 60 * 60 * 1000);
   });
 
   it.each([PostTypes.CLASSIFIED, PostTypes.CHARITY, PostTypes.MERIT])(

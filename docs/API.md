@@ -404,7 +404,7 @@ Lưu trong `details` (JSONB). Mỗi loại chỉ mang đúng trường của mì
 | --- | --- | --- |
 | `OFFER` | `condition`, `estimatedValue`, `totalQuantity` | Không |
 | `OFFER`, `WANTED` | `requirements` (điều kiện cho/nhận, chuỗi ≤ 500 ký tự) | Không — không gửi thì lưu `null` |
-| `WANTED` | `availableDay` (thời gian tồn tại, số ngày 1–30, từ 16/11) | Không — mặc định `30`; loại khác gửi thì `400` |
+| `OFFER`, `WANTED` | `availableDay` (thời gian tồn tại, số ngày 1–30; `WANTED` từ 16/11, `OFFER` từ 15/12) | Không — mặc định `30`; loại khác gửi thì `400` |
 | `WANTED` | `minimumCondition` (chất lượng tối thiểu `NEW`/`LIKE_NEW`/`USED`, từ 02/12) | Không — không gửi thì lưu `null`; loại khác gửi thì `400` |
 | `CLASSIFIED` | `price` (VND), `condition` | **Có** |
 | `CLASSIFIED` | `negotiable` | Không — mặc định `false` |
@@ -441,9 +441,9 @@ Chỉ bài `WANTED` — loại khác gửi (kể cả `null`) là `400`. Danh m�
 (`category.isPhysical = false`) mà gửi giá trị khác `null` cũng `400`; app dùng cờ này để ẩn
 ô. Bài `WANTED` đăng trước 02/12 không có khoá — coi như `null`.
 
-`selectionMode` ([F79](./FEATURES.md#f79--chế-độ-tìm-người-nhận-selection-modes)) nhận `INSTANT` (chốt ngay phản hồi đầu tiên) hoặc `OPTIMAL` (mặc định, xét tới hết hạn rồi chọn). `EXTENDED` **đã bỏ** 11/10 (CHỐT-10) — 30 ngày mở rộng nay là bước TỰ ĐỘNG cho mọi bài chưa ghép được ai, không còn là ô trên form.
+`selectionMode` ([F79](./FEATURES.md#f79--chế-độ-tìm-người-nhận-selection-modes)) nhận `INSTANT` (chốt ngay phản hồi đầu tiên), `OPTIMAL` (mặc định, xét tới hết hạn rồi **hệ thống** chọn) hoặc `MANUAL` (từ 15/12, chủ bài tự chọn người nhận trong hạn xét; hết hạn mà chưa chọn thì hệ thống tự chọn như `OPTIMAL`). Bài `OFFER` chọn `MANUAL` đòi quyền `SELECT_REQUESTER` (mặc định chỉ **Kim Cương**) — thiếu thì `SELECT_REQUESTER_NOT_ALLOWED` (403). `EXTENDED` **đã bỏ** 11/10 (CHỐT-10) — 30 ngày mở rộng nay là bước TỰ ĐỘNG cho mọi bài chưa ghép được ai, không còn là ô trên form.
 
-Hạn xét = **lúc đăng + 7 ngày**, đặt ngay khi bài lên công khai và cho cả `INSTANT`. Trước 11/10 nó chỉ được đặt khi có phản hồi đầu tiên, nên bài không ai xin thì không bao giờ tới hạn. Bài `OFFER` vì thế sống **37 ngày** (7 + 30) thay vì ba tháng.
+Hạn xét = **lúc đăng + 7 ngày**, đặt ngay khi bài lên công khai và cho cả `INSTANT`. Trước 11/10 nó chỉ được đặt khi có phản hồi đầu tiên, nên bài không ai xin thì không bao giờ tới hạn. Bài `OFFER` từ 11/10 tới 14/12 sống **37 ngày** (7 + 30); **từ 15/12 bài `OFFER` sống đúng `availableDay` ngày** như bài `WANTED` dưới đây (mặc định 30), không còn 30 ngày tự mở thêm. Bài đăng trước 15/12 giữ hạn đã đặt.
 
 **Bài `WANTED` từ 16/11 sống đúng `availableDay` ngày** (1–30, mặc định 30) kể từ lúc đăng — không còn 30 ngày tự mở thêm. Hạn xét = lúc đăng + `min(7, availableDay − 1)` ngày, tức luôn sớm hơn hạn sống ít nhất một ngày để job tự chọn kịp chạy trước job hết hạn (`availableDay = 1` thì được tự chọn ở lượt chạy kế tiếp). Giá trị trả lại ở `post.details.availableDay` — bài `WANTED` đăng trước 16/11 không có khoá này (coi như hạn cũ, xem `expiresAt`); chỉ đặt lúc tạo — `PATCH` gửi `availableDay` là `400`. Hạn dự phòng khi Admin duyệt một bài `WANTED` chưa có hạn cũng là 30 ngày. Bài `WANTED` không nhận thông báo nhắc sắp hết hạn (`POST_EXPIRING_SOON`) — người đăng đã tự chọn thời hạn, lời mời gia hạn ba tháng sẽ phá lựa chọn đó.
 
@@ -779,6 +779,11 @@ không, `me` bị nuốt thành một `postId` và route tĩnh không bao giờ 
 > **Chọn tay đòi quyền `SELECT_REQUESTER`, từ 11/10 (CHỐT-10).** Mặc định chỉ **Kim Cương**
 > được tự chọn người nhận; bậc dưới nhận `SELECT_REQUESTER_NOT_ALLOWED` (403) và hệ thống tự
 > chọn khi hết hạn xét.
+>
+> **Và từ 15/12 chỉ bài `OFFER` ở chế độ `MANUAL` mới chọn tay được.** Bài `OPTIMAL` (hệ thống
+> tự chọn) và `INSTANT` trả `MANUAL_SELECTION_REQUIRED` (409) cho cả `accept` lẫn
+> `batch-accept`, kể cả khi chủ bài là Kim Cương — kiểm SAU quyền, nên bậc dưới vẫn nhận 403
+> như cũ. Bài `OFFER` đăng trước 15/12 đều là `OPTIMAL`/`INSTANT`, nên không chọn tay được nữa.
 >
 > Tới 10/10 **không đường nào kiểm quyền này**: capability đã seed đủ năm bậc mà không chỗ nào
 > đọc, nên mọi chủ bài đều chọn tay được, kể cả Người xem.

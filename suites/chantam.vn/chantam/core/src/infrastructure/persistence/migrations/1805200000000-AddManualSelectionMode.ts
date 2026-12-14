@@ -6,9 +6,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * - `OPTIMAL`: chờ xét 7 ngày, hệ thống tự chọn (không cho chủ bài chọn tay).
  * - `MANUAL`: chỉ hạng Kim Cương, chủ bài tự chọn người nhận trong 7 ngày.
  */
-export class AddManualSelectionMode1805200000000
-  implements MigrationInterface
-{
+export class AddManualSelectionMode1805200000000 implements MigrationInterface {
   name = 'AddManualSelectionMode1805200000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

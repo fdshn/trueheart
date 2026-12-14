@@ -1,5 +1,6 @@
 import {
   GiftRequestNotFoundException,
+  ManualSelectionRequiredException,
   PostInvalidStateException,
   PostNotFoundException,
   SelectRequesterNotAllowedException,
@@ -12,6 +13,7 @@ import {
   GiftPostStatuses,
   GiftRequestStatuses,
   PostSelectionModes,
+  PostTypes,
 } from '@chantam.vn/chantam.core-lib/consts';
 import {
   IGiftRequestEntity,
@@ -394,5 +396,58 @@ describe('AcceptGiftRequestUseCase · quyền chọn tay (CHỐT-10)', () => {
       AuthorId,
       'SELECT_REQUESTER',
     );
+  });
+});
+
+describe('AcceptGiftRequestUseCase · chỉ bài MANUAL mới chọn tay (15/12)', () => {
+  function build(
+    selectionMode: PostSelectionModes,
+    postType = PostTypes.OFFER,
+  ) {
+    const giftRequestRepo = {
+      findOneBy: jest.fn().mockResolvedValue(makeRequest()),
+      acceptRequest: jest.fn().mockResolvedValue({ transactionId: 'trans-1' }),
+    } as unknown as jest.Mocked<IGiftRequestRepository>;
+    const useCase = new AcceptGiftRequestUseCase(
+      {
+        findOneBy: jest
+          .fn()
+          .mockResolvedValue(makePost({ selectionMode, postType })),
+      } as unknown as jest.Mocked<IPostRepository>,
+      giftRequestRepo,
+      entitlements(true) as never,
+      notifier() as never,
+    );
+    return { useCase, giftRequestRepo };
+  }
+
+  it.each([PostSelectionModes.OPTIMAL, PostSelectionModes.INSTANT])(
+    'bài OFFER %s: Kim Cương cũng không chọn tay được, và không đụng yêu cầu nào',
+    async (mode) => {
+      const { useCase, giftRequestRepo } = build(mode);
+
+      await expect(
+        useCase.handle({
+          postId: PostId,
+          requestId: RequestId,
+          userId: AuthorId,
+        }),
+      ).rejects.toBeInstanceOf(ManualSelectionRequiredException);
+      expect(giftRequestRepo.acceptRequest).not.toHaveBeenCalled();
+    },
+  );
+
+  it('bài WANTED không theo luật này — chủ bài là người nhận chọn người tặng', async () => {
+    const { useCase, giftRequestRepo } = build(
+      PostSelectionModes.OPTIMAL,
+      PostTypes.WANTED,
+    );
+
+    await useCase.handle({
+      postId: PostId,
+      requestId: RequestId,
+      userId: AuthorId,
+    });
+    expect(giftRequestRepo.acceptRequest).toHaveBeenCalled();
   });
 });
