@@ -15,10 +15,15 @@ import { ReportTargetTypes } from '@chantam.vn/chantam.core-lib/consts';
 import { resolveAllEntities } from '@chantam/service.persistency-lib';
 import { config as loadEnvFile } from 'dotenv';
 import { DataSource } from 'typeorm';
+import { DispatchNotificationUseCase } from '../src/application/implementations/notification/dispatch-notification.use-case';
+import { SendPendingRemindersUseCase } from '../src/application/implementations/notification/send-pending-reminders.use-case';
 import * as entities from '../src/infrastructure/entity';
 import * as migrations from '../src/infrastructure/persistence/migrations';
 import { AdminConfigRepository } from '../src/infrastructure/repository/admin-config.repository';
+import { NotificationTemplateRepository } from '../src/infrastructure/repository/notification-template.repository';
+import { NotificationRepository } from '../src/infrastructure/repository/notification.repository';
 import { PointLedgerRepository } from '../src/infrastructure/repository/point-ledger.repository';
+import { PostRepository } from '../src/infrastructure/repository/post.repository';
 import { RankRepository } from '../src/infrastructure/repository/rank.repository';
 import { ReportRepository } from '../src/infrastructure/repository/report.repository';
 import { TransactionReviewRepository } from '../src/infrastructure/repository/transaction-review.repository';
@@ -276,6 +281,58 @@ async function main(): Promise<void> {
       'kèm mức phạt theo bậc Bạc (224)',
       cycle?.penaltyPoints === 224,
       `${cycle?.penaltyPoints}`,
+    );
+
+    console.log(
+      '\n3b. Chạy CẢ job notify-reminders xuống bảng notifications thật',
+    );
+    // Lỗi production 14/12: id chu kỳ là BIGSERIAL ("42") mà từng được ghi vào
+    // `notifications.reference_id` kiểu uuid → 22P02, job chết mỗi ngày ở đây và
+    // lời nhắc bài sắp hết hạn phía sau không bao giờ được gửi. Phần trên chỉ kiểm
+    // câu quét nên không thấy; phải chạy tới INSERT thật mới thấy.
+    const job = new SendPendingRemindersUseCase(
+      reviews,
+      ranks,
+      new PostRepository(entities.PostEntity as never, dataSource.manager),
+      adminConfig,
+      new DispatchNotificationUseCase(
+        new NotificationRepository(dataSource.manager),
+        { canSend: async () => false, send: async () => 0 },
+        new NotificationTemplateRepository(dataSource.manager),
+      ),
+    );
+    let jobError: unknown = null;
+    let jobResult: Awaited<ReturnType<typeof job.handle>> | null = null;
+    try {
+      jobResult = await job.handle({});
+    } catch (error) {
+      jobError = error;
+    }
+    check(
+      'job chạy hết, không ném',
+      jobError === null,
+      jobError instanceof Error ? jobError.message : String(jobError ?? ''),
+    );
+    check(
+      'đã tạo lời nhắc duy trì hạng',
+      jobResult?.maintenanceReminders === 1,
+      `maintenanceReminders=${String(jobResult?.maintenanceReminders)}`,
+    );
+    const [maintenanceRow] = await dataSource.query(
+      `SELECT reference_id, target_type, idempotency_key FROM notifications
+        WHERE user_id = $1 AND type = 'RANK_MAINTENANCE_REMINDER'`,
+      [GiverId],
+    );
+    check(
+      'khoá chống trùng vẫn mang id chu kỳ, đích là RANK',
+      maintenanceRow?.idempotency_key ===
+        `RANK_MAINTENANCE_REMINDER:${cycle.cycleId}` &&
+        maintenanceRow?.target_type === 'RANK',
+      JSON.stringify(maintenanceRow),
+    );
+    check(
+      'chạy lại lần hai: không nhắc trùng',
+      (await job.handle({})).maintenanceReminders === 0,
     );
 
     console.log('\n4. reminded_at chặn vòng quét sau');
