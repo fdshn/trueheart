@@ -105,6 +105,8 @@ export class NotifyLunarObservanceUseCase implements INotifyLunarObservanceUseCa
       const batch = await this.audience.findActiveUserIdsAfter({
         afterId,
         limit: batchSize,
+        // Nhắc ngày lễ thuộc dịch vụ, không phải quảng bá — quyết định Q2 (08/12/2026).
+        requirePromotionalConsent: false,
       });
       if (batch.length === 0) break;
 

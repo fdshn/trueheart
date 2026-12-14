@@ -47,6 +47,33 @@ describe('Mã lỗi CR giám sát viên / tổng duyệt / đơn vị nhận', (
     });
   });
 
+  it('mã lỗi đồng ý điều khoản: khối 0x19_01–0x19_06 và HTTP đúng spec', () => {
+    const ordered = [
+      'CONSENT_REQUIRED',
+      'CONSENT_DOCUMENT_OUTDATED',
+      'CONSENT_DOCUMENT_NOT_FOUND',
+      'CONSENT_NOT_WITHDRAWABLE',
+      'CONSENT_DOCUMENT_NOT_DRAFT',
+      'LOCATION_CONSENT_REQUIRED',
+    ];
+    expect(
+      ordered.map(
+        (key) => (ErrorCodes as unknown as Record<string, number>)[key],
+      ),
+    ).toEqual([0x1901, 0x1902, 0x1903, 0x1904, 0x1905, 0x1906]);
+    expect(
+      ordered.map(
+        (key) =>
+          (
+            CoreErrors as unknown as Record<
+              string,
+              { httpStatus: number } | undefined
+            >
+          )[key]?.httpStatus,
+      ),
+    ).toEqual([400, 409, 404, 400, 409, 403]);
+  });
+
   it('mã round cũ giữ nguyên số', () => {
     expect(ErrorCodes.CHARITY_ROUND_NOT_FOUND).toBe(0x134a);
     expect(ErrorCodes.CHARITY_ROUND_INVALID_STATE).toBe(0x134b);

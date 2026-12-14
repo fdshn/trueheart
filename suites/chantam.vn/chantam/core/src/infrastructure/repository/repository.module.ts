@@ -19,6 +19,7 @@ import {
   ICharitySummaryRepository,
   IChatRepository,
   ICheckInRepository,
+  IConsentRepository,
   IContentCommentRepository,
   IContentReactionRepository,
   IContentShareRepository,
@@ -77,6 +78,7 @@ import { CharityProjectRepository } from './charity-project.repository';
 import { CharitySummaryRepository } from './charity-summary.repository';
 import { ChatRepository } from './chat.repository';
 import { CheckInRepository } from './check-in.repository';
+import { ConsentRepository } from './consent.repository';
 import { ContentCommentRepository } from './content-comment.repository';
 import { ContentReactionRepository } from './content-reaction.repository';
 import { ContentShareRepository } from './content-share.repository';
@@ -174,6 +176,7 @@ import { VerifiedPhoneRepository } from './verified-phone.repository';
       provide: ISponsorBannerRepository,
       useClass: SponsorBannerRepository,
     },
+    { provide: IConsentRepository, useClass: ConsentRepository },
     { provide: IMeritRepository, useClass: MeritRepository },
     { provide: IDharmaRepository, useClass: DharmaRepository },
     {
@@ -279,6 +282,7 @@ import { VerifiedPhoneRepository } from './verified-phone.repository';
     ICharityPointsRepository,
     ICharityAppealRepository,
     ISponsorBannerRepository,
+    IConsentRepository,
     IMeritRepository,
     IDharmaRepository,
     IDharmaLeaderboardRepository,

@@ -6,6 +6,7 @@ export * from './category.exception';
 export * from './charity-campaign.exception';
 export * from './chat.exception';
 export * from './check-in.exception';
+export * from './consent.exception';
 export * from './content.exception';
 export * from './dharma-forum.exception';
 export * from './dharma.exception';

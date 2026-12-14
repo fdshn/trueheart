@@ -407,6 +407,19 @@ async function main(): Promise<void> {
       ['c1000000-0000-4000-8000-000000000099'],
     );
 
+    // Không ai ở đây đồng ý `PROMOTIONAL_NOTIFICATIONS` — và họ VẪN phải nhận thông báo ngày
+    // lễ: đó là nhắc lịch thuộc dịch vụ, không phải quảng bá (quyết định Q2, 08/12/2026).
+    // Ai lỡ bật điều kiện đồng ý cho đường này thì `audience` dưới đây rơi về 0.
+    const [promotional] = await dataSource.query<{ total: string }[]>(
+      `SELECT count(*)::text AS total FROM user_consents
+        WHERE purpose = 'PROMOTIONAL_NOTIFICATIONS'`,
+    );
+    check(
+      'không ai đồng ý nhận quảng bá — để đo đường ngày lễ không phụ thuộc đồng ý',
+      promotional?.total === '0',
+      String(promotional?.total),
+    );
+
     // Danh mục hiện còn 3 dòng từ nhóm 4, trong đó 15/07 là "Vu Lan" đang bật.
     const sent = await notifier.handle({
       at: new Date('2026-08-27T03:00:00Z'),

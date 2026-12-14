@@ -10,11 +10,12 @@ import {
 import {
   EmailAlreadyUsedException,
   InvalidEmailFormatException,
+  LocationConsentRequiredException,
   PhoneTakenException,
   UserNotFoundException,
 } from '@/domain/exceptions';
 import { IPresenceStore } from '@/domain/ports/cache';
-import { IUserRepository } from '@/domain/ports/repository';
+import { IConsentRepository, IUserRepository } from '@/domain/ports/repository';
 import { OnboardingTaskEvidenceTypes } from '@chantam.vn/chantam.core-lib/consts';
 import {
   isProfileComplete,
@@ -43,7 +44,24 @@ export class UpdateOwnProfileUseCase implements IUpdateOwnProfileUseCase {
     @Optional()
     @Inject(IPresenceStore)
     private readonly presence?: IPresenceStore,
+    // Cuối danh sách và `@Optional()` chỉ để các spec cũ khỏi đổi vị trí tham số. THIẾU nó thì
+    // lưu vị trí bị CHẶN (xem `assertLocationConsent`), không lặng lẽ cho qua.
+    @Optional()
+    @Inject(IConsentRepository)
+    private readonly consents?: IConsentRepository,
   ) {}
+
+  /**
+   * Lưu vị trí mặc định cần đồng ý `LOCATION` (08/12/2026). Xoá (`null`) thì không cần —
+   * bỏ dữ liệu đi không bao giờ phải xin phép.
+   */
+  private async assertLocationConsent(userId: string): Promise<void> {
+    if (
+      !this.consents ||
+      !(await this.consents.hasEffectiveConsent(userId, 'LOCATION'))
+    )
+      throw new LocationConsentRequiredException();
+  }
 
   public async handle(command: IUpdateOwnProfileCommand) {
     const user = await this.userRepository.findOneBy({
@@ -54,6 +72,10 @@ export class UpdateOwnProfileUseCase implements IUpdateOwnProfileUseCase {
 
     const update: Record<string, unknown> = {};
     const { profile: profileUpdate } = command;
+
+    // Kiểm TRƯỚC mọi bước có tác dụng phụ (xác nhận ảnh đại diện chuyển object trong kho).
+    if (profileUpdate.defaultLocation)
+      await this.assertLocationConsent(user.globalId);
 
     if (profileUpdate.fullName !== undefined)
       update.fullName = profileUpdate.fullName
@@ -92,8 +114,9 @@ export class UpdateOwnProfileUseCase implements IUpdateOwnProfileUseCase {
       // đường đặt lại mật khẩu.
       if (email !== user.email) update.emailVerifiedAt = null;
     }
-    if (profileUpdate.defaultLocation !== undefined)
-      update.defaultLocation = profileUpdate.defaultLocation;
+    // Xoá vị trí đi đường chung. Lưu vị trí thì đi `saveDefaultLocationIfConsented` bên dưới:
+    // kiểm đồng ý và ghi phải cùng một khoá, không thì lần rút chen giữa để sót vị trí.
+    if (profileUpdate.defaultLocation === null) update.defaultLocation = null;
 
     if (profileUpdate.phone !== undefined) {
       // Nắn về E.164 TRƯỚC khi so trùng và trước khi lưu. Index UNIQUE so
@@ -188,6 +211,15 @@ export class UpdateOwnProfileUseCase implements IUpdateOwnProfileUseCase {
         );
       }
     }
+
+    if (
+      profileUpdate.defaultLocation &&
+      !(await this.consents?.saveDefaultLocationIfConsented(
+        command.userId,
+        profileUpdate.defaultLocation,
+      ))
+    )
+      throw new LocationConsentRequiredException();
 
     await this.userRepository.update({ globalId: command.userId }, update);
 

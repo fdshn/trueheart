@@ -179,7 +179,7 @@ thấy đúng chỗ mình đã ghim thì mới sửa cho khớp được.
 
 | Method | Đường dẫn | Quyền | Mô tả |
 | --- | --- | --- | --- |
-| `POST` | `/auth/register` | Công khai | Đăng ký bằng username + mật khẩu, không cần email/SĐT. Đăng ký xong tự đăng nhập, trả luôn cặp token |
+| `POST` | `/auth/register` | Công khai | Đăng ký bằng username + mật khẩu, không cần email/SĐT. **Bắt buộc `consents`** (mục 22). Đăng ký xong tự đăng nhập, trả luôn cặp token |
 | `POST` | `/auth/login` | Công khai | Định danh là username, email hoặc SĐT đã bổ sung |
 | `POST` | `/auth/refresh` | Công khai | Refresh token cũ bị thu hồi ngay, trả cặp hoàn toàn mới |
 | `POST` | `/auth/logout` | Bearer | Thu hồi phiên và xoá FCM token của thiết bị đó |
@@ -227,6 +227,10 @@ thấy đúng chỗ mình đã ghim thì mới sửa cho khớp được.
   username** để không ai đăng ký lại đúng tên đó mà mạo danh trong lịch sử cũ. Thứ tự quan
   trọng: kiểm giao dịch dở dang **trước** khi thu hồi token.
 - `GET /auth/me` **không truy vấn database** — dùng để client kiểm tra token còn sống.
+- `POST /auth/register` **bắt buộc** `registration.consents` (08/12/2026): phải có
+  `TERMS_AND_PRIVACY` với `granted: true`, nếu không thì `400 CONSENT_REQUIRED` và không tài
+  khoản nào được tạo. App cũ không gửi trường này sẽ **không đăng ký được** — phát hành app mới
+  trước khi backend lên production. Chi tiết ở [mục 22](#22-đồng-ý-điều-khoản-sử-dụng-dữ-liệu-08122026).
 
 > ⛔ **Chưa có nhà cung cấp gửi OTP.** Ở môi trường phát triển mã được ghi ra log; ở
 > production chức năng **tự tắt**, mọi yêu cầu trả về kênh `ADMIN_SUPPORT` và không mã nào
@@ -405,7 +409,10 @@ Lưu trong `details` (JSONB). Mỗi loại chỉ mang đúng trường của mì
 | `CLASSIFIED` | `price` (VND), `condition` | **Có** |
 | `CLASSIFIED` | `negotiable` | Không — mặc định `false` |
 | `CLASSIFIED` | `marketPrice` (VND, giá thị trường tham khảo) | Không |
+| `CLASSIFIED` | `paymentMethods` (mảng `CASH`/`BANK_TRANSFER`, từ 14/12) | **Có** — ít nhất một; lưu đã khử trùng lặp, theo thứ tự `CASH`, `BANK_TRANSFER`; loại khác gửi thì `400` |
 | Còn lại | — | — |
+
+Tin `CLASSIFIED` tạo trước 14/12 có thể **thiếu** `details.paymentMethods` cho tới khi người bán sửa — client phải coi khoá vắng mặt là "chưa khai", không được giả định luôn có mảng.
 
 `isSos` nằm ở **thân bài**, không trong `details`, vì nó tham gia lọc và sắp xếp trên bảng
 tin. Gửi `isSos: true` mà Rank chưa được phép thì trả `POST_SOS_NOT_ALLOWED` (403) — quyền
@@ -502,6 +509,7 @@ theo loại. `postType`, `status`, `authorId` và hạn đăng vẫn do server g
 | Trường | Chỉ áp dụng cho | Kiểm thêm |
 | --- | --- | --- |
 | `price`, `negotiable` | `CLASSIFIED` | — |
+| `paymentMethods` | `CLASSIFIED` | Bỏ trống = giữ nguyên; không xoá được — `null` hoặc mảng rỗng → `400` |
 | `estimatedValue` | `OFFER` | — |
 | `condition` | `OFFER` và `CLASSIFIED` | — |
 | `requirements` | `OFFER` và `WANTED` | Bỏ trống = giữ nguyên; `null` hoặc chuỗi trắng = xoá; ≤ 500 ký tự |
@@ -643,6 +651,7 @@ không, `me` bị nuốt thành một `postId` và route tĩnh không bao giờ 
 
 - **Bảo mật tác giả ([F80](./FEATURES.md#f80--bảo-vệ-thông-tin-người-cho--contact-info-gating))**: `author` mang `id`, `username`, `fullName`, `avatarUrl`, `rank`, `joinedAt`. **`fullName` công khai từ 25/10** — chủ dự án đảo CHỐT-11 (mục 16). Tuyệt đối không trả `phone` hay địa chỉ cụ thể ra kênh công khai.
 - **Thông tin liên lạc (`contactInfo`)**: Chứa `phone` và `address`. CHỈ hiển thị khi caller là chính tác giả (`authorId == currentUserId`) hoặc là người nhận (receiver) đã được duyệt chính thức trong giao dịch đang ở trạng thái `DELIVERING` hoặc `COMPLETED`. Mọi đối tượng khác nhận `contactInfo: null`.
+- **Số người đã xem (`viewCount`, từ 14/12)**: mỗi tài khoản đã đăng nhập tính **một lần** cho mỗi bài; chủ bài và khách ẩn danh không tính. Lượt mở chi tiết này của người xem mới được ghi trước khi trả, nên con số đã gồm chính họ. Đếm ở bảng `post_views`, không đụng `updated_at`. `viewCount` cũng có ở `/posts/nearby`, `/posts/me` và danh sách bài của một người dùng.
 - **Thống kê tương tác**: Trả về `reactionCount` (tổng người đã bày tỏ, mọi loại), `myReaction` (loại của caller, `null` khi chưa bày tỏ hoặc chưa đăng nhập) và `reactionBreakdown` (số lượt từng loại, đủ để hiện mấy biểu tượng dẫn đầu như Facebook).
 - **Toạ độ cho chính chủ (chốt 28/09)**: Khi `currentUserId == authorId`, response trả **toạ độ
   THẬT** và `isLocationApproximate: false`. Mọi người khác vẫn nhận toạ độ đã làm nhiễu. Chủ bài
@@ -3582,6 +3591,25 @@ Mỗi banner thêm `sourceType`, `sourceId`, `displayType`, `startsAt`, `endsAt`
 đang mở (`is_active`) và chưa xoá — **đóng, đình chỉ hay xoá hoạt động là banner rời app ngay**,
 mở lại thì tự hiện lại. `POST /banners/:id/click` dùng cùng bộ lọc.
 
+### Banner Admin chọn chiến dịch (08/12/2026, migration `1805000000000`)
+
+Admin chọn chiến dịch từ dropdown thay vì tự gõ link; database lưu liên kết thật
+(`sponsor_banners.source_id` → `campaigns.global_id`, đúng khoá ngoại của đề xuất `CAMPAIGN`).
+
+- **Ràng buộc mới** `CHK_sponsor_banners_source_id`: `CAMPAIGN` bắt buộc có `source_id`, `ADMIN`
+  có hoặc không, `SPONSORED` không bao giờ có.
+- `POST /admin/banners` nhận `campaignId?` (uuid). Có nó thì: `sourceType` bỏ trống = `ADMIN`
+  (`SPONSORED` → 400); chiến dịch không có → 404 `CHARITY_CAMPAIGN_NOT_FOUND`, chưa duyệt / đã đóng →
+  `CAMPAIGN_PROMOTION_NOT_ELIGIBLE`; `targetUrl` bỏ trống được — server dựng
+  `chantam://campaign/<id>`, gửi link khác → 400; `partnerName` bỏ trống = tên chiến dịch.
+- `PATCH /admin/banners/:id` nhận `campaignId?: uuid | null`, **chỉ banner `ADMIN`** (nguồn khác đổi
+  chiến dịch → 400). Gửi lại đúng chiến dịch đang gắn = không đổi, không kiểm lại (chiến dịch đã đóng
+  vẫn sửa được tiêu đề). `null` = bỏ gắn. Đang gắn thì `targetUrl` khoá về link chiến dịch (đổi → 400;
+  bỏ gắn trong cùng request thì đổi được).
+- `GET /admin/banners`: banner `ADMIN` gắn chiến dịch cũng có `source` và lọc được bằng `sourceId`.
+- **Phát:** banner nào có `source_id` (không chỉ `CAMPAIGN`) đều theo điều kiện chiến dịch ở trên —
+  chiến dịch đóng là banner Admin gắn nó rời app luôn.
+
 ## 21a. Hệ số tăng điểm chiến dịch (CR 22/11/2026, migration `1804300000000`)
 
 - `POST /charity-campaigns` nhận `requestedPointBonusPercent` ∈ {0, 20, 50, 100} (mặc định 0, sai →
@@ -3673,3 +3701,60 @@ workspace của chủ, Admin):
 > - Bảng tổng kết: `participation: { registeredCount, checkedInCount }` (mọi vai) và
 >   `supervisors: { checkedIn, minimumSupervisors, met }` — `met` so theo giám sát viên đã
 >   check-in/hoàn thành; chưa đạt chỉ là cảnh báo.
+
+---
+
+## 22. Đồng ý điều khoản sử dụng dữ liệu (08/12/2026)
+
+Theo Luật 91/2025/QH15 và NĐ 356/2025: đồng ý phải rõ ràng, theo **từng mục đích**, chứng minh
+được và rút lại được. Thiết kế: `docs/superpowers/specs/2026-12-08-user-data-consent-design.md`.
+
+| Mục đích | Bắt buộc | Nội dung |
+| --- | --- | --- |
+| `TERMS_AND_PRIVACY` | có | Điều khoản + xử lý dữ liệu cốt lõi (tài khoản, đăng bài, chat, trao tặng) |
+| `LOCATION` | không | Lưu vị trí mặc định, gợi ý quanh đây, thông báo theo vùng, tính thành viên hoạt động/thưởng nhóm |
+| `PROMOTIONAL_NOTIFICATIONS` | không | Nhận broadcast của Admin |
+
+| Method | Đường dẫn | Quyền | Mô tả |
+| --- | --- | --- | --- |
+| `GET` | `/consent-documents/current` | Công khai | Bản đang công bố của từng mục đích, `TERMS_AND_PRIVACY` đứng đầu |
+| `GET` | `/me/consents` | Bearer | Trạng thái của chính chủ: `items`, `pending`, `notices` |
+| `POST` | `/me/consents` | Bearer | `{ consent: { documentId, granted } }` — đồng ý hoặc rút |
+| `GET` | `/admin/consent-documents` | `consent.read` | Mọi phiên bản, lọc `purpose`, `status` |
+| `POST` | `/admin/consent-documents` | `consent.manage` | `{ document: { purpose, title, summary, content } }` — tạo nháp |
+| `PATCH` | `/admin/consent-documents/:documentId` | `consent.manage` | Sửa nháp; bản đã công bố → `409 CONSENT_DOCUMENT_NOT_DRAFT` |
+| `POST` | `/admin/consent-documents/:documentId/publish` | `consent.manage` | Công bố (không body): bản cũ `RETIRED`, ghi audit |
+| `GET` | `/admin/users/:userId/consents` | `consent.read` | Toàn bộ sổ đồng ý của một người |
+
+**Luồng app**
+
+1. Màn đăng ký gọi `GET /consent-documents/current`, hiện `summary` cạnh từng ô; ô
+   `TERMS_AND_PRIVACY` bắt buộc tick.
+2. Gửi `registration.consents: [{ documentId, granted }]`. Mục tuỳ chọn không gửi hoặc
+   `granted: false` là **không đồng ý**. Văn bản vừa có bản mới → `409 CONSENT_DOCUMENT_OUTDATED`:
+   tải lại điều khoản rồi gửi lại.
+3. Sau mỗi lần đăng nhập gọi `GET /me/consents`. `pending` khác rỗng (tài khoản cũ, hoặc điều
+   khoản bắt buộc có bản mới) → popup chặn tới khi `POST /me/consents` đồng ý.
+   `notices: ['LOCATION_ASSUMED']` → báo người dùng rằng vị trí đã lưu trước đây được ghi nhận
+   là đồng ý, cho tắt.
+4. Màn cài đặt dùng `POST /me/consents` để bật/tắt hai mục tuỳ chọn.
+
+**Điều cần biết**
+
+- Văn bản đã công bố **không sửa được**; sổ đồng ý **không sửa/xoá được** (trigger DB). Rút
+  lại là một dòng `WITHDRAWN` mới.
+- Mỗi dòng đồng ý trỏ **khoá ngoại** tới đúng phiên bản, kèm `contentHash`, IP và thiết bị
+  **đã băm** — không lưu IP thô.
+- Rút `TERMS_AND_PRIVACY` → `400 CONSENT_NOT_WITHDRAWABLE` (muốn ngừng thì xoá tài khoản).
+- Rút `LOCATION` **xoá vị trí mặc định ngay**. Không có đồng ý `LOCATION` mà
+  `PATCH /profile/me` gửi `defaultLocation` khác `null` → `403 LOCATION_CONSENT_REQUIRED`;
+  gửi `null` luôn được. Không chia sẻ vị trí thì không được tính là thành viên hoạt động của
+  nhóm và không nhận thưởng nhóm.
+- Broadcast Admin (`ALL`/`GROUP`/`AREA`) **chỉ tới người đang đồng ý**
+  `PROMOTIONAL_NOTIFICATIONS`; số người nhận Admin thấy trước khi gửi cũng đã lọc theo điều
+  kiện này. Thông báo ngày lễ, chat, giao dịch **không** cần đồng ý này.
+- Công bố bản mới của `TERMS_AND_PRIVACY` làm **mọi người** có `pending` và phải đồng ý lại.
+- Tài khoản cũ đã lưu vị trí được ghi nhận đồng ý `LOCATION` (nguồn `ADMIN_MIGRATION`); tài
+  khoản cũ **chưa** đồng ý nhận quảng bá nên **ngừng nhận broadcast** tới khi tự bật.
+- Văn bản v1 do migration tạo là **bản nháp pháp lý** — thay bằng nội dung chính thức qua Admin
+  (tạo nháp → công bố).

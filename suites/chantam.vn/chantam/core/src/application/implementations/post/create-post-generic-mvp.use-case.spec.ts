@@ -9,6 +9,7 @@ import {
   GenericMvpPostTypes,
   GiftPostConditions,
   GiftPostStatuses,
+  PaymentMethods,
   PostTypes,
   UserRanks,
   UserStatuses,
@@ -114,6 +115,7 @@ function makeCommand(postType: PostTypes) {
         postType: PostTypes.CLASSIFIED,
         price: 5_200_000,
         condition: GiftPostConditions.USED,
+        paymentMethods: [PaymentMethods.CASH],
       },
     } as never;
 
@@ -153,6 +155,7 @@ function expectedDetails(postType: PostTypes): Record<string, unknown> {
       condition: GiftPostConditions.USED,
       negotiable: false,
       marketPrice: null,
+      paymentMethods: [PaymentMethods.CASH],
     };
 
   return {};

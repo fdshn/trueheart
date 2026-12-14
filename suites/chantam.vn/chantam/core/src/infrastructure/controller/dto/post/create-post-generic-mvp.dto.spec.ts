@@ -35,7 +35,11 @@ describe('CreatePostBodyDto Generic MVP', () => {
               : {}),
             // Tin rao vặt bắt buộc có giá và tình trạng món đồ.
             ...(postType === 'CLASSIFIED'
-              ? { price: 5_200_000, condition: 'USED' }
+              ? {
+                  price: 5_200_000,
+                  condition: 'USED',
+                  paymentMethods: ['CASH'],
+                }
               : {}),
           },
         }),
@@ -95,4 +99,41 @@ describe('CreatePostBodyDto · chất lượng tối thiểu bài Muốn xin (20
       expect(await validateWanted({ minimumCondition })).not.toHaveLength(0);
     },
   );
+});
+
+describe('CreatePostBodyDto · phương thức thanh toán tin rao bán (14/12)', () => {
+  const validateClassified = (extra: Record<string, unknown>) =>
+    validate(
+      plainToInstance(CreatePostBodyDto, {
+        post: {
+          ...common,
+          postType: 'CLASSIFIED',
+          price: 5_200_000,
+          condition: 'USED',
+          ...extra,
+        },
+      }),
+    );
+  const failedProps = (errors: Awaited<ReturnType<typeof validate>>) =>
+    errors.flatMap((error) => error.children ?? []).map((e) => e.property);
+
+  it('nhận tiền mặt, chuyển khoản hoặc cả hai', async () => {
+    for (const paymentMethods of [
+      ['CASH'],
+      ['BANK_TRANSFER'],
+      ['CASH', 'BANK_TRANSFER'],
+    ])
+      expect(await validateClassified({ paymentMethods })).toHaveLength(0);
+  });
+
+  it.each([
+    ['thiếu', {}],
+    ['mảng rỗng', { paymentMethods: [] }],
+    ['giá trị lạ', { paymentMethods: ['MOMO'] }],
+    ['không phải mảng', { paymentMethods: 'CASH' }],
+  ])('từ chối khi %s', async (_label, extra) => {
+    expect(failedProps(await validateClassified(extra))).toContain(
+      'paymentMethods',
+    );
+  });
 });

@@ -98,11 +98,12 @@ const BannerColumns = ColumnNames.map((name) => `banner.${name}`).join(', ');
 const CampaignEligible = `approval_status = 'APPROVED' AND is_active AND deleted_at IS NULL`;
 
 /**
- * Banner đang được phục vụ: đã duyệt, còn bật, chưa xoá, đang trong khung giờ — và nếu từ
- * chiến dịch thì chiến dịch nguồn vẫn đủ điều kiện.
+ * Banner đang được phục vụ: đã duyệt, còn bật, chưa xoá, đang trong khung giờ — và nếu gắn
+ * chiến dịch (đề xuất `CAMPAIGN` hoặc banner `ADMIN` chọn chiến dịch) thì chiến dịch đó vẫn đủ
+ * điều kiện.
  *
- * `EXISTS` theo khoá duy nhất `campaigns.global_id` và chỉ chạy cho hàng `CAMPAIGN`, nên banner
- * đối tác giữ nguyên đường đọc. Tham chiếu `sponsor_banners.source_id` có tên bảng đầy đủ để
+ * `EXISTS` theo khoá duy nhất `campaigns.global_id` và chỉ chạy cho hàng có `source_id`, nên
+ * banner đối tác giữ nguyên đường đọc. Tham chiếu `sponsor_banners.source_id` có tên bảng đầy đủ để
  * dùng được cả trong `SELECT ... FROM sponsor_banners` lẫn `UPDATE sponsor_banners`.
  */
 const ServingFilter = `approval_status = 'APPROVED'
@@ -110,7 +111,7 @@ const ServingFilter = `approval_status = 'APPROVED'
       AND deleted_at IS NULL
       AND starts_at <= now()
       AND ends_at > now()
-      AND (source_type <> 'CAMPAIGN' OR EXISTS (
+      AND (sponsor_banners.source_id IS NULL OR EXISTS (
             SELECT 1 FROM campaigns campaign
              WHERE campaign.global_id = sponsor_banners.source_id
                AND campaign.approval_status = 'APPROVED'
@@ -193,6 +194,7 @@ const UpdatableColumns: Readonly<
   displayOrder: 'display_order',
   startsAt: 'starts_at',
   endsAt: 'ends_at',
+  sourceId: 'source_id',
 };
 
 /**
@@ -229,9 +231,9 @@ export class SponsorBannerRepository implements ISponsorBannerRepository {
       `INSERT INTO sponsor_banners
          (partner_name, partner_contact, title, image_url, target_url, placement,
           display_order, starts_at, ends_at, created_by, approval_status, approved_by,
-          approved_at, source_type, display_type)
+          approved_at, source_type, display_type, source_id)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
-               CASE WHEN $13 = 'PENDING_APPROVAL' THEN NULL ELSE now() END, $14, $15)
+               CASE WHEN $13 = 'PENDING_APPROVAL' THEN NULL ELSE now() END, $14, $15, $16)
        RETURNING ${Columns}`,
       [
         params.partnerName,
@@ -252,6 +254,7 @@ export class SponsorBannerRepository implements ISponsorBannerRepository {
         params.approvalStatus,
         params.sourceType,
         params.displayType,
+        params.sourceId ?? null,
       ],
     );
     return toBanner(row);

@@ -59,10 +59,30 @@ interface AuthResult {
   };
 }
 
+/**
+ * Đồng ý điều khoản và vị trí (08/12/2026): đăng ký thiếu điều khoản là 400, và
+ * `completeProfile` lưu vị trí mặc định nên cần cả `LOCATION`.
+ */
+async function registrationConsents(): Promise<
+  { documentId: string; granted: boolean }[]
+> {
+  const { status, body } = await call<{
+    body?: { documents?: { documentId: string; purpose: string }[] };
+  }>('/consent-documents/current');
+  const documents = body.body?.documents ?? [];
+  if (documents.length === 0)
+    throw new Error(`Không đọc được điều khoản: HTTP ${status}`);
+  return documents.map((doc) => ({
+    documentId: doc.documentId,
+    granted: doc.purpose === 'TERMS_AND_PRIVACY' || doc.purpose === 'LOCATION',
+  }));
+}
+
 async function register(
   suffix: string,
 ): Promise<{ token: string; userId: string; username: string }> {
   const username = `chat${stamp}${suffix}`;
+  const consents = await registrationConsents();
   const { status, body } = await call<AuthResult>('/auth/register', {
     method: 'POST',
     body: {
@@ -71,6 +91,7 @@ async function register(
         password: 'MatKhau#2026',
         confirmPassword: 'MatKhau#2026',
         deviceId: `chat-e2e-${suffix}`,
+        consents,
       },
     },
   });

@@ -76,3 +76,19 @@ describe('UpdatePostDto', () => {
     },
   );
 });
+
+describe('UpdatePostDto · phương thức thanh toán (14/12)', () => {
+  it('nhận danh sách hợp lệ', async () => {
+    const dto = plainToInstance(UpdatePostDto, {
+      paymentMethods: ['BANK_TRANSFER', 'CASH'],
+    });
+    expect(await validate(dto)).toHaveLength(0);
+  });
+
+  it.each([[[]], [['MOMO']], [null]])('từ chối %p', async (paymentMethods) => {
+    const dto = plainToInstance(UpdatePostDto, { paymentMethods });
+    expect((await validate(dto)).map((error) => error.property)).toContain(
+      'paymentMethods',
+    );
+  });
+});

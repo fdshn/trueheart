@@ -17,6 +17,7 @@ export * from './charity-project.repository';
 export * from './charity-summary.repository';
 export * from './chat.repository';
 export * from './check-in.repository';
+export * from './consent.repository';
 export * from './content-comment.repository';
 export * from './content-reaction.repository';
 export * from './content-share.repository';

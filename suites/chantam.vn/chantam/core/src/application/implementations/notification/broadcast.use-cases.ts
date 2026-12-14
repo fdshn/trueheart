@@ -210,6 +210,8 @@ export class ProcessBroadcastUseCase implements IProcessBroadcastUseCase {
           afterId,
           limit: batchSize,
           audience: broadcast.audience,
+          // Broadcast Admin là quảng bá — chỉ tới người đồng ý nhận. Cùng cờ `countAudience` dùng.
+          requirePromotionalConsent: true,
         });
         if (batch.length === 0) break;
 

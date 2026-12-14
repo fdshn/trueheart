@@ -1,6 +1,7 @@
 import {
   DeliveryMethods,
   GiftPostConditions,
+  PaymentMethods,
   ShipPayers,
 } from '@chantam.vn/chantam.core-lib/consts';
 import {
@@ -20,6 +21,9 @@ import {
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayNotEmpty,
+  IsArray,
   IsBoolean,
   IsDefined,
   IsEnum,
@@ -116,6 +120,22 @@ export class UpdatePostDto implements IUpdatePostDto {
   @ValidateIf((_post, value) => value !== undefined)
   @IsBoolean()
   negotiable?: boolean;
+
+  @ApiPropertyOptional({
+    enum: PaymentMethods,
+    isArray: true,
+    description:
+      'Phương thức thanh toán người bán nhận: CASH (tiền mặt), BANK_TRANSFER (chuyển khoản). ' +
+      'Chọn được nhiều. Chỉ là lời khai — hệ thống không xử lý tiền. ' +
+      'Chỉ bài CLASSIFIED. Bỏ trống = giữ nguyên; không xoá được (`null`/mảng rỗng là 400) — ' +
+      'tin rao bán luôn phải có ít nhất một.',
+  })
+  @ValidateIf((_post, value) => value !== undefined)
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(Object.values(PaymentMethods).length * 2)
+  @IsEnum(PaymentMethods, { each: true })
+  paymentMethods?: PaymentMethods[];
 
   @ApiPropertyOptional({ minLength: 5, maxLength: 200 })
   @ValidateIf((_post, value) => value !== undefined)

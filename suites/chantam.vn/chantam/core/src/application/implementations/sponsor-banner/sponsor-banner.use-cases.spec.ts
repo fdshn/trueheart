@@ -1,4 +1,6 @@
 import {
+  CampaignPromotionNotEligibleException,
+  CharityCampaignNotFoundException,
   SponsorBannerApprovalAlreadyDecidedException,
   SponsorBannerChangedSinceViewedException,
   SponsorBannerNotFoundException,
@@ -6,6 +8,8 @@ import {
 } from '@/domain/exceptions';
 import {
   IAdminConfigRepository,
+  ICharityCampaign,
+  ICharityCampaignRepository,
   ISponsorBanner,
   ISponsorBannerRepository,
 } from '@/domain/ports/repository';
@@ -84,6 +88,26 @@ function makeAdmin(granted: boolean) {
   } as unknown as jest.Mocked<IAdminConfigRepository>;
 }
 
+const CampaignId = '0b6f0000-0000-4000-8000-0000000000c1';
+
+function makeCampaigns(
+  campaign: Partial<ICharityCampaign> | null = {},
+): jest.Mocked<ICharityCampaignRepository> {
+  return {
+    findByGlobalId: jest.fn().mockResolvedValue(
+      campaign === null
+        ? null
+        : {
+            globalId: CampaignId,
+            title: 'Áo ấm vùng cao',
+            approvalStatus: 'APPROVED',
+            isActive: true,
+            ...campaign,
+          },
+    ),
+  } as unknown as jest.Mocked<ICharityCampaignRepository>;
+}
+
 function writeInput(overrides: Record<string, unknown> = {}) {
   const startsAt = new Date(Date.now() + Hour);
   return {
@@ -103,7 +127,11 @@ describe('CreateSponsorBannerUseCase', () => {
     const repository = makeRepository();
     const admin = makeAdmin(true);
 
-    await new CreateSponsorBannerUseCase(repository, admin).handle({
+    await new CreateSponsorBannerUseCase(
+      repository,
+      admin,
+      makeCampaigns(),
+    ).handle({
       ...writeInput(),
       actorUserId: ActorId,
     });
@@ -115,7 +143,11 @@ describe('CreateSponsorBannerUseCase', () => {
   it('không có quyền thì ForbiddenException và KHÔNG ghi gì', async () => {
     const repository = makeRepository();
     await expect(
-      new CreateSponsorBannerUseCase(repository, makeAdmin(false)).handle({
+      new CreateSponsorBannerUseCase(
+        repository,
+        makeAdmin(false),
+        makeCampaigns(),
+      ).handle({
         ...writeInput(),
         actorUserId: ActorId,
       }),
@@ -127,19 +159,25 @@ describe('CreateSponsorBannerUseCase', () => {
     // Người không được tạo gửi banner rác phải nhận 403, không phải một danh sách lỗi nội
     // dung tiết lộ rằng sửa xong thì sẽ tạo được.
     await expect(
-      new CreateSponsorBannerUseCase(makeRepository(), makeAdmin(false)).handle(
-        {
-          ...writeInput({ targetUrl: 'javascript:alert(1)', partnerName: '' }),
-          actorUserId: ActorId,
-        },
-      ),
+      new CreateSponsorBannerUseCase(
+        makeRepository(),
+        makeAdmin(false),
+        makeCampaigns(),
+      ).handle({
+        ...writeInput({ targetUrl: 'javascript:alert(1)', partnerName: '' }),
+        actorUserId: ActorId,
+      }),
     ).rejects.toThrow(ForbiddenException);
   });
 
   it('Phase 1 vào thẳng APPROVED, approvedBy là người tạo', async () => {
     const repository = makeRepository();
 
-    await new CreateSponsorBannerUseCase(repository, makeAdmin(true)).handle({
+    await new CreateSponsorBannerUseCase(
+      repository,
+      makeAdmin(true),
+      makeCampaigns(),
+    ).handle({
       ...writeInput(),
       actorUserId: ActorId,
     });
@@ -156,7 +194,11 @@ describe('CreateSponsorBannerUseCase', () => {
   it('displayOrder mặc định 1, partnerContact mặc định null', async () => {
     const repository = makeRepository();
 
-    await new CreateSponsorBannerUseCase(repository, makeAdmin(true)).handle({
+    await new CreateSponsorBannerUseCase(
+      repository,
+      makeAdmin(true),
+      makeCampaigns(),
+    ).handle({
       ...writeInput(),
       actorUserId: ActorId,
     });
@@ -169,7 +211,11 @@ describe('CreateSponsorBannerUseCase', () => {
   it('targetUrl javascript: bị từ chối', async () => {
     const repository = makeRepository();
     await expect(
-      new CreateSponsorBannerUseCase(repository, makeAdmin(true)).handle({
+      new CreateSponsorBannerUseCase(
+        repository,
+        makeAdmin(true),
+        makeCampaigns(),
+      ).handle({
         ...writeInput({ targetUrl: 'javascript:alert(1)' }),
         actorUserId: ActorId,
       }),
@@ -179,7 +225,11 @@ describe('CreateSponsorBannerUseCase', () => {
 
   it('vị trí ngoài allowlist bị từ chối', async () => {
     await expect(
-      new CreateSponsorBannerUseCase(makeRepository(), makeAdmin(true)).handle({
+      new CreateSponsorBannerUseCase(
+        makeRepository(),
+        makeAdmin(true),
+        makeCampaigns(),
+      ).handle({
         ...writeInput({ placement: 'trang-chu' }),
         actorUserId: ActorId,
       }),
@@ -192,7 +242,11 @@ describe('UpdateSponsorBannerUseCase', () => {
     const repository = makeRepository();
     repository.update.mockResolvedValue(banner({ title: 'Tên mới' }));
 
-    await new UpdateSponsorBannerUseCase(repository, makeAdmin(true)).handle({
+    await new UpdateSponsorBannerUseCase(
+      repository,
+      makeAdmin(true),
+      makeCampaigns(),
+    ).handle({
       actorUserId: ActorId,
       bannerId: 'banner-1',
       title: 'Tên mới',
@@ -208,7 +262,11 @@ describe('UpdateSponsorBannerUseCase', () => {
     const repository = makeRepository();
     repository.update.mockResolvedValue(banner());
 
-    await new UpdateSponsorBannerUseCase(repository, makeAdmin(true)).handle({
+    await new UpdateSponsorBannerUseCase(
+      repository,
+      makeAdmin(true),
+      makeCampaigns(),
+    ).handle({
       actorUserId: ActorId,
       bannerId: 'banner-1',
       partnerContact: null,
@@ -226,7 +284,11 @@ describe('UpdateSponsorBannerUseCase', () => {
     const repository = makeRepository();
     repository.update.mockResolvedValue(banner());
 
-    await new UpdateSponsorBannerUseCase(repository, makeAdmin(true)).handle({
+    await new UpdateSponsorBannerUseCase(
+      repository,
+      makeAdmin(true),
+      makeCampaigns(),
+    ).handle({
       actorUserId: ActorId,
       bannerId: 'banner-1',
       endsAt: new Date(Date.now() + 99 * Hour).toISOString(),
@@ -239,7 +301,11 @@ describe('UpdateSponsorBannerUseCase', () => {
     const repository = makeRepository();
     const now = Date.now();
     await expect(
-      new UpdateSponsorBannerUseCase(repository, makeAdmin(true)).handle({
+      new UpdateSponsorBannerUseCase(
+        repository,
+        makeAdmin(true),
+        makeCampaigns(),
+      ).handle({
         actorUserId: ActorId,
         bannerId: 'banner-1',
         startsAt: new Date(now + 2 * Hour).toISOString(),
@@ -255,7 +321,11 @@ describe('UpdateSponsorBannerUseCase', () => {
     repository.update.mockResolvedValue(null);
 
     await expect(
-      new UpdateSponsorBannerUseCase(repository, makeAdmin(true)).handle({
+      new UpdateSponsorBannerUseCase(
+        repository,
+        makeAdmin(true),
+        makeCampaigns(),
+      ).handle({
         actorUserId: ActorId,
         bannerId: 'khong-co',
         title: 'x',
@@ -268,7 +338,11 @@ describe('Banner nguồn và kiểu hiển thị (15/11)', () => {
   it('Admin tạo không gửi displayType -> mặc định theo vị trí, nguồn mặc định SPONSORED', async () => {
     const repository = makeRepository();
 
-    await new CreateSponsorBannerUseCase(repository, makeAdmin(true)).handle({
+    await new CreateSponsorBannerUseCase(
+      repository,
+      makeAdmin(true),
+      makeCampaigns(),
+    ).handle({
       actorUserId: ActorId,
       ...writeInput({ placement: 'HOME_HERO' }),
     });
@@ -284,7 +358,11 @@ describe('Banner nguồn và kiểu hiển thị (15/11)', () => {
   it('Admin tạo chọn nguồn ADMIN được', async () => {
     const repository = makeRepository();
 
-    await new CreateSponsorBannerUseCase(repository, makeAdmin(true)).handle({
+    await new CreateSponsorBannerUseCase(
+      repository,
+      makeAdmin(true),
+      makeCampaigns(),
+    ).handle({
       actorUserId: ActorId,
       ...writeInput({ sourceType: 'ADMIN', displayType: 'BANNER' }),
     });
@@ -302,7 +380,11 @@ describe('Banner nguồn và kiểu hiển thị (15/11)', () => {
     const repository = makeRepository();
 
     await expect(
-      new CreateSponsorBannerUseCase(repository, makeAdmin(true)).handle({
+      new CreateSponsorBannerUseCase(
+        repository,
+        makeAdmin(true),
+        makeCampaigns(),
+      ).handle({
         actorUserId: ActorId,
         ...writeInput(overrides),
       }),
@@ -317,7 +399,11 @@ describe('Banner nguồn và kiểu hiển thị (15/11)', () => {
     );
 
     await expect(
-      new UpdateSponsorBannerUseCase(repository, makeAdmin(true)).handle({
+      new UpdateSponsorBannerUseCase(
+        repository,
+        makeAdmin(true),
+        makeCampaigns(),
+      ).handle({
         actorUserId: ActorId,
         bannerId: 'banner-1',
         placement: 'APP_SPLASH',
@@ -330,7 +416,11 @@ describe('Banner nguồn và kiểu hiển thị (15/11)', () => {
     const repository = makeRepository();
     repository.update.mockResolvedValue(banner());
 
-    await new UpdateSponsorBannerUseCase(repository, makeAdmin(true)).handle({
+    await new UpdateSponsorBannerUseCase(
+      repository,
+      makeAdmin(true),
+      makeCampaigns(),
+    ).handle({
       actorUserId: ActorId,
       bannerId: 'banner-1',
       placement: 'APP_SPLASH',
@@ -352,7 +442,11 @@ describe('Banner nguồn và kiểu hiển thị (15/11)', () => {
       );
 
       await expect(
-        new UpdateSponsorBannerUseCase(repository, makeAdmin(true)).handle({
+        new UpdateSponsorBannerUseCase(
+          repository,
+          makeAdmin(true),
+          makeCampaigns(),
+        ).handle({
           actorUserId: ActorId,
           bannerId: 'banner-1',
           [field]: field === 'targetUrl' ? 'https://khac.vn' : 'Đối tác khác',
@@ -372,7 +466,11 @@ describe('Banner nguồn và kiểu hiển thị (15/11)', () => {
     repository.findByGlobalId.mockResolvedValue(current);
     repository.update.mockResolvedValue(banner());
 
-    await new UpdateSponsorBannerUseCase(repository, makeAdmin(true)).handle({
+    await new UpdateSponsorBannerUseCase(
+      repository,
+      makeAdmin(true),
+      makeCampaigns(),
+    ).handle({
       actorUserId: ActorId,
       bannerId: 'banner-1',
       targetUrl: current.targetUrl,
@@ -399,7 +497,11 @@ describe('Banner nguồn và kiểu hiển thị (15/11)', () => {
     );
     repository.update.mockResolvedValue(banner());
 
-    await new UpdateSponsorBannerUseCase(repository, makeAdmin(true)).handle({
+    await new UpdateSponsorBannerUseCase(
+      repository,
+      makeAdmin(true),
+      makeCampaigns(),
+    ).handle({
       actorUserId: ActorId,
       bannerId: 'banner-1',
       partnerContact: null,
@@ -420,6 +522,7 @@ describe('Banner nguồn và kiểu hiển thị (15/11)', () => {
     const error = await new UpdateSponsorBannerUseCase(
       repository,
       makeAdmin(true),
+      makeCampaigns(),
     )
       .handle({
         actorUserId: ActorId,
@@ -443,7 +546,11 @@ describe('Banner nguồn và kiểu hiển thị (15/11)', () => {
     );
     repository.update.mockResolvedValue(banner());
 
-    await new UpdateSponsorBannerUseCase(repository, makeAdmin(true)).handle({
+    await new UpdateSponsorBannerUseCase(
+      repository,
+      makeAdmin(true),
+      makeCampaigns(),
+    ).handle({
       actorUserId: ActorId,
       bannerId: 'banner-1',
       displayOrder: 7,
@@ -476,6 +583,187 @@ describe('Banner nguồn và kiểu hiển thị (15/11)', () => {
         sourceId: 'campaign-1',
       }),
     );
+  });
+});
+
+describe('Banner Admin gắn chiến dịch (dropdown, 08/12)', () => {
+  const Link = `chantam://campaign/${CampaignId}`;
+  const linkedRow = (overrides: Partial<ISponsorBanner> = {}) =>
+    banner({
+      sourceType: 'ADMIN',
+      sourceId: CampaignId,
+      targetUrl: Link,
+      ...overrides,
+    });
+  const create = (
+    input: Record<string, unknown>,
+    campaigns = makeCampaigns(),
+    repository = makeRepository(),
+  ) =>
+    new CreateSponsorBannerUseCase(
+      repository,
+      makeAdmin(true),
+      campaigns,
+    ).handle({ actorUserId: ActorId, ...writeInput(input) } as never);
+  const update = (
+    current: ISponsorBanner,
+    input: Record<string, unknown>,
+    campaigns = makeCampaigns(),
+    repository = makeRepository(),
+  ) => {
+    repository.findByGlobalId.mockResolvedValue(current);
+    repository.update.mockResolvedValue(current);
+    return new UpdateSponsorBannerUseCase(
+      repository,
+      makeAdmin(true),
+      campaigns,
+    ).handle({ actorUserId: ActorId, bannerId: current.globalId, ...input });
+  };
+
+  it('chọn chiến dịch: server tự dựng link, lấy tên chiến dịch làm đối tác, lưu liên kết, nguồn ADMIN', async () => {
+    const repository = makeRepository();
+
+    await create(
+      { campaignId: CampaignId, targetUrl: undefined, partnerName: undefined },
+      makeCampaigns(),
+      repository,
+    );
+
+    expect(repository.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sourceType: 'ADMIN',
+        sourceId: CampaignId,
+        targetUrl: Link,
+        partnerName: 'Áo ấm vùng cao',
+      }),
+    );
+  });
+
+  it('gửi kèm đúng link chiến dịch thì vẫn nhận', async () => {
+    const repository = makeRepository();
+
+    await create(
+      { campaignId: CampaignId, targetUrl: Link },
+      makeCampaigns(),
+      repository,
+    );
+
+    expect(repository.create).toHaveBeenCalled();
+  });
+
+  it('link khác chiến dịch đã chọn bị từ chối', async () => {
+    const repository = makeRepository();
+
+    await expect(
+      create(
+        { campaignId: CampaignId, targetUrl: 'https://khac.vn' },
+        makeCampaigns(),
+        repository,
+      ),
+    ).rejects.toBeInstanceOf(ValidationFailedException);
+    expect(repository.create).not.toHaveBeenCalled();
+  });
+
+  it('banner SPONSORED không gắn được chiến dịch', async () => {
+    await expect(
+      create({ campaignId: CampaignId, sourceType: 'SPONSORED' }),
+    ).rejects.toBeInstanceOf(ValidationFailedException);
+  });
+
+  it('chiến dịch không tồn tại -> 404 chiến dịch', async () => {
+    await expect(
+      create({ campaignId: CampaignId }, makeCampaigns(null)),
+    ).rejects.toBeInstanceOf(CharityCampaignNotFoundException);
+  });
+
+  it.each([
+    ['chưa duyệt', { approvalStatus: 'PENDING_APPROVAL' }],
+    ['đã đóng', { isActive: false }],
+  ])('chiến dịch %s thì không chọn được', async (_label, campaign) => {
+    await expect(
+      create({ campaignId: CampaignId }, makeCampaigns(campaign as never)),
+    ).rejects.toBeInstanceOf(CampaignPromotionNotEligibleException);
+  });
+
+  it('không chọn chiến dịch thì vẫn phải có link như cũ', async () => {
+    await expect(create({ targetUrl: undefined })).rejects.toBeInstanceOf(
+      ValidationFailedException,
+    );
+  });
+
+  it('sửa: gắn chiến dịch vào banner ADMIN -> lưu liên kết và link chiến dịch', async () => {
+    const repository = makeRepository();
+
+    await update(
+      banner({ sourceType: 'ADMIN' }),
+      { campaignId: CampaignId },
+      makeCampaigns(),
+      repository,
+    );
+
+    expect(repository.update).toHaveBeenCalledWith({
+      bannerId: 'banner-1',
+      changes: expect.objectContaining({
+        sourceId: CampaignId,
+        targetUrl: Link,
+      }),
+    });
+  });
+
+  it('sửa: gửi lại đúng chiến dịch đang gắn thì không kiểm lại — chiến dịch đã đóng vẫn sửa được tiêu đề', async () => {
+    const repository = makeRepository();
+    const campaigns = makeCampaigns({ isActive: false });
+
+    await update(
+      linkedRow(),
+      { campaignId: CampaignId, targetUrl: Link, title: 'Tiêu đề mới' },
+      campaigns,
+      repository,
+    );
+
+    expect(campaigns.findByGlobalId).not.toHaveBeenCalled();
+    expect(repository.update).toHaveBeenCalledWith({
+      bannerId: 'banner-1',
+      changes: { title: 'Tiêu đề mới' },
+    });
+  });
+
+  it('sửa: campaignId null -> bỏ liên kết, được đổi link', async () => {
+    const repository = makeRepository();
+
+    await update(
+      linkedRow(),
+      { campaignId: null, targetUrl: 'https://khac.vn' },
+      makeCampaigns(),
+      repository,
+    );
+
+    expect(repository.update).toHaveBeenCalledWith({
+      bannerId: 'banner-1',
+      changes: { sourceId: null, targetUrl: 'https://khac.vn' },
+    });
+  });
+
+  it('sửa: banner đang gắn chiến dịch không đổi được link nếu không bỏ liên kết', async () => {
+    await expect(
+      update(linkedRow(), { targetUrl: 'https://khac.vn' }),
+    ).rejects.toBeInstanceOf(ValidationFailedException);
+  });
+
+  it.each([
+    ['SPONSORED', banner()],
+    [
+      'CAMPAIGN',
+      banner({
+        sourceType: 'CAMPAIGN',
+        sourceId: 'khac',
+        targetUrl: 'chantam://campaign/khac',
+      }),
+    ],
+  ])('sửa: banner %s không đổi được chiến dịch', async (_label, current) => {
+    await expect(
+      update(current, { campaignId: CampaignId }),
+    ).rejects.toBeInstanceOf(ValidationFailedException);
   });
 });
 

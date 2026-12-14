@@ -1,4 +1,5 @@
 import { IUserEntity } from '@chantam.vn/chantam.core-lib/entities';
+import type { ConsentPurpose } from '@chantam.vn/chantam.core-lib/models';
 import { Repository } from 'typeorm';
 
 export interface ICreateUserWithReferralParams {
@@ -24,6 +25,13 @@ export interface ICreateUserWithReferralParams {
    * `GroupInviteInvalidException` và không tài khoản nào được tạo.
    */
   groupInviteCode?: string;
+  /**
+   * Các mục người dùng ĐÃ đồng ý lúc đăng ký. Ghi vào `user_consents` (nguồn `REGISTRATION`,
+   * kèm `signupIpHash`/`signupDeviceHash`) trong CÙNG transaction; văn bản nào không còn
+   * `PUBLISHED` thì ném `ConsentDocumentOutdatedException` và không tài khoản nào được tạo.
+   * Bỏ trống ở các phép kiểm chỉ đo referral/nhóm.
+   */
+  consents?: readonly { documentId: string; purpose: ConsentPurpose }[];
 }
 
 export interface ICreateUserWithReferralResult {

@@ -59,6 +59,27 @@ function userId(index: number): string {
   return `d3000000-0000-4000-8000-${String(index).padStart(12, '0')}`;
 }
 
+/** Ghi đồng ý PROMOTIONAL_NOTIFICATIONS cho các người chỉ định, hoặc mọi người chưa có. */
+async function grantPromotional(
+  dataSource: DataSource,
+  userIds?: string[],
+): Promise<void> {
+  await dataSource.query(
+    `INSERT INTO user_consents (user_id, document_id, purpose, decision, source)
+     SELECT person.global_id, doc.global_id, doc.purpose, 'GRANTED', 'IN_APP'
+       FROM users person
+       CROSS JOIN consent_documents doc
+      WHERE doc.purpose = 'PROMOTIONAL_NOTIFICATIONS' AND doc.status = 'PUBLISHED'
+        AND ($1::uuid[] IS NULL OR person.global_id = ANY($1::uuid[]))
+        AND NOT EXISTS (
+          SELECT 1 FROM user_consents uc
+           WHERE uc.user_id = person.global_id
+             AND uc.purpose = 'PROMOTIONAL_NOTIFICATIONS'
+        )`,
+    [userIds ?? null],
+  );
+}
+
 async function main(): Promise<void> {
   const baseUri = process.env.DATABASE_URI;
   if (!baseUri) throw new Error('Thiếu DATABASE_URI.');
@@ -146,6 +167,9 @@ async function main(): Promise<void> {
                ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography)`,
       [userId(91), Center.lng, Center.lat],
     );
+    // Broadcast Admin chỉ tới người ĐÃ ĐỒNG Ý nhận (08/12/2026). Mọi người dựng ở trên đồng ý
+    // để các nhóm 1–9 giữ nguyên số đã đo; nhóm 10 đo riêng người chưa / đã rút đồng ý.
+    await grantPromotional(dataSource);
 
     console.log('1. Khoảng cách thật, đo bằng Postgres');
     const measured = await dataSource.query<
@@ -215,6 +239,7 @@ async function main(): Promise<void> {
         afterId: 0,
         limit: 1_000,
         audience: areaAudience(radius),
+        requirePromotionalConsent: true,
       });
       check(
         `bán kính ${radius / 1000} km: đếm ${counted} = liệt kê ${listed.length}`,
@@ -402,6 +427,7 @@ async function main(): Promise<void> {
       afterId: 0,
       limit: 100,
       audience: groupAudience,
+      requirePromotionalConsent: true,
     });
     check(
       'người có membership DISSOLVED KHÔNG nhận được — mệnh đề status = ACTIVE',
@@ -412,6 +438,7 @@ async function main(): Promise<void> {
       afterId: 0,
       limit: 100,
       audience: groupAudience,
+      requirePromotionalConsent: true,
     });
     check(
       'liệt kê cũng ra 2, khớp với đếm',
@@ -563,6 +590,56 @@ async function main(): Promise<void> {
         globalId: newer.globalId,
         leaseSeconds: 300,
       })) === null,
+    );
+
+    console.log('\n10. Chỉ gửi người đồng ý nhận thông báo');
+    await dataSource.query(
+      `INSERT INTO users
+         (global_id, username, password_hash, rank, status, default_location)
+       VALUES ($1, 'chuadongy', 'x', 'MEMBER', 'ACTIVE',
+               ST_SetSRID(ST_MakePoint($3, $4), 4326)::geography),
+              ($2, 'darut', 'x', 'MEMBER', 'ACTIVE',
+               ST_SetSRID(ST_MakePoint($3, $4), 4326)::geography)`,
+      [userId(92), userId(93), Center.lng, Center.lat],
+    );
+    await grantPromotional(dataSource, [userId(93)]);
+    await dataSource.query(
+      `INSERT INTO user_consents (user_id, document_id, purpose, decision, source)
+       SELECT $1, global_id, purpose, 'WITHDRAWN', 'IN_APP'
+         FROM consent_documents
+        WHERE purpose = 'PROMOTIONAL_NOTIFICATIONS' AND status = 'PUBLISHED'`,
+      [userId(93)],
+    );
+    const consentCount = await broadcasts.countAudience(areaAudience(30));
+    const consentListed = await audience.findActiveUserIdsAfter({
+      afterId: 0,
+      limit: 1_000,
+      audience: areaAudience(30),
+      requirePromotionalConsent: true,
+    });
+    check(
+      'người chưa đồng ý và người đã rút KHÔNG có trong số đếm',
+      consentCount === 1,
+      String(consentCount),
+    );
+    check(
+      'và cũng không có trong danh sách gửi — đếm khớp liệt kê',
+      consentListed.length === 1 &&
+        !consentListed.some(
+          (u) => u.globalId === userId(92) || u.globalId === userId(93),
+        ),
+      JSON.stringify(consentListed.map((u) => u.globalId)),
+    );
+    const withoutConsent = await audience.findActiveUserIdsAfter({
+      afterId: 0,
+      limit: 1_000,
+      audience: areaAudience(30),
+      requirePromotionalConsent: false,
+    });
+    check(
+      'tắt điều kiện (đường thông báo ngày lễ) thì cả hai vẫn có mặt',
+      withoutConsent.some((u) => u.globalId === userId(92)) &&
+        withoutConsent.some((u) => u.globalId === userId(93)),
     );
   } finally {
     for (const source of opened.reverse())

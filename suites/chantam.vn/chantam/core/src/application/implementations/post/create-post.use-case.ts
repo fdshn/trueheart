@@ -24,10 +24,12 @@ import {
   PostTypes,
 } from '@chantam.vn/chantam.core-lib/consts';
 import {
+  classifiedPaymentMethodsGaps,
   classifiedPricingGaps,
   DefaultWantedAvailableDays,
   MaxWantedAvailableDays,
   MinWantedAvailableDays,
+  normalizePaymentMethods,
   normalizePostRequirements,
   postExpiryDateFor,
   PostTypesWithRequirements,
@@ -80,6 +82,8 @@ function buildPostDetails(
       // Mặc định là không thương lượng: im lặng mà hiểu thành "có thương lượng"
       // là hứa hộ người bán một điều họ không nói.
       negotiable: post.negotiable ?? false,
+      // Đã kiểm ở `handle` — tới đây chắc chắn có ít nhất một phương thức hợp lệ.
+      paymentMethods: normalizePaymentMethods(post.paymentMethods ?? []),
     };
 
   return {};
@@ -157,10 +161,11 @@ export class CreatePostUseCase implements ICreatePostUseCase {
       post.postType !== PostTypes.CLASSIFIED &&
       (post.price !== undefined ||
         post.negotiable !== undefined ||
-        post.marketPrice !== undefined)
+        post.marketPrice !== undefined ||
+        post.paymentMethods !== undefined)
     )
       throw new ValidationFailedException([
-        'price, marketPrice và negotiable chỉ áp dụng cho bài CLASSIFIED',
+        'price, marketPrice, negotiable và paymentMethods chỉ áp dụng cho bài CLASSIFIED',
       ]);
 
     // Bắt buộc ở tầng use case chứ không chỉ ở DTO: tin rao bán thiếu giá thì
@@ -181,6 +186,9 @@ export class CreatePostUseCase implements ICreatePostUseCase {
         throw new ValidationFailedException([
           'bài CLASSIFIED phải có condition',
         ]);
+      const paymentGaps = classifiedPaymentMethodsGaps(post.paymentMethods);
+      if (paymentGaps.length > 0)
+        throw new ValidationFailedException(paymentGaps);
     }
 
     // SOS là quyền theo Rank, không phải một ô tuỳ ý trên form. Chỉ kiểm khi
@@ -311,6 +319,7 @@ export class CreatePostUseCase implements ICreatePostUseCase {
         reactionCount: 0,
         commentCount: 0,
         shareCount: 0,
+        viewCount: 0,
         isSos,
         deliveryMethod: post.deliveryMethod ?? null,
         shipPayer: post.shipPayer ?? null,

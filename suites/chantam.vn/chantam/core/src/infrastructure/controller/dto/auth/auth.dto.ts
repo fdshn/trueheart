@@ -21,6 +21,8 @@ import { MatchesProperty } from '@chantam/service.common-lib/decorators';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsDefined,
   IsNotEmpty,
   IsOptional,
@@ -29,6 +31,7 @@ import {
   Matches,
   ValidateNested,
 } from 'class-validator';
+import { ConsentChoiceDto } from '../consent/consent.dto';
 
 /** Chỉ chữ cái, số, gạch dưới và gạch ngang — để username còn dùng được trong URL. */
 const UsernamePattern = /^[a-zA-Z0-9_-]+$/;
@@ -236,6 +239,20 @@ export class RegisterDto implements IRegisterDto {
   @IsString()
   @Matches(/^[A-Z0-9]{16}$/)
   groupInviteToken?: string;
+
+  @ApiProperty({
+    type: () => [ConsentChoiceDto],
+    description:
+      'BẮT BUỘC (08/12/2026). Lựa chọn đồng ý trên các văn bản của `GET /consent-documents/current`. ' +
+      'Phải có `TERMS_AND_PRIVACY` với `granted: true`, nếu không thì 400 `CONSENT_REQUIRED` và ' +
+      'không tài khoản nào được tạo. Mục tuỳ chọn không gửi là KHÔNG đồng ý. Văn bản đã có phiên ' +
+      'bản mới thì 409 `CONSENT_DOCUMENT_OUTDATED` — tải lại điều khoản rồi gửi lại.',
+  })
+  @IsArray()
+  @ArrayMaxSize(10)
+  @ValidateNested({ each: true })
+  @Type(() => ConsentChoiceDto)
+  consents: ConsentChoiceDto[];
 }
 
 export class RegisterBodyDto implements IRegisterBodyDto {

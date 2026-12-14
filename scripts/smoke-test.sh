@@ -182,7 +182,8 @@ else
     '/api/v1/admin/system-configs' '/api/v1/admin/audit-logs' \
     '/api/v1/admin/system-logs' '/api/v1/admin/users' \
     '/api/v1/admin/dashboard' '/api/v1/admin/reports/reporters' \
-    '/api/v1/admin/entitlements'; do
+    '/api/v1/admin/entitlements' \
+    '/api/v1/consent-documents/current' '/api/v1/me/consents'; do
     printf '%s' "$RESP_BODY" | grep -q "\"$route\"" || MISSING="$MISSING $route"
   done
   LEGACY_ROUTES=$(printf '%s' "$RESP_BODY" | grep -oE '"/api/[^"]*"' | grep -v '^"/api/v1/' || true)
@@ -296,7 +297,27 @@ echo "Xác thực"
 SMOKE_USER="smoke$(date +%s)$$"
 SMOKE_PASS='SmokeTest@123'
 
-call POST /api/v1/auth/register "{\"registration\":{\"username\":\"$SMOKE_USER\",\"password\":\"$SMOKE_PASS\",\"confirmPassword\":\"$SMOKE_PASS\",\"deviceId\":\"smoke-device\"}}"
+# Đăng ký bắt buộc đồng ý điều khoản (08/12/2026). Văn bản bắt buộc TERMS_AND_PRIVACY luôn
+# đứng đầu danh sách, nên documentId đầu tiên là nó.
+call GET /api/v1/consent-documents/current
+TERMS_DOC=$(json_str "$RESP_BODY" documentId)
+LOCATION_DOC=$(printf '%s' "$RESP_BODY" | grep -o '"documentId":"[^"]*","purpose":"LOCATION"' | head -1 | sed 's/"documentId":"//; s/".*//')
+CONSENTS_TERMS="[{\"documentId\":\"$TERMS_DOC\",\"granted\":true}]"
+CONSENTS_WITH_LOCATION="[{\"documentId\":\"$TERMS_DOC\",\"granted\":true},{\"documentId\":\"$LOCATION_DOC\",\"granted\":true}]"
+if [ "$RESP_CODE" = "200" ] && [ -n "$TERMS_DOC" ] && [ -n "$LOCATION_DOC" ]; then
+  pass "đọc được điều khoản đang hiệu lực mà không cần đăng nhập"
+else
+  fail "không đọc được điều khoản" "HTTP $RESP_CODE — $RESP_BODY"
+fi
+
+call POST /api/v1/auth/register "{\"registration\":{\"username\":\"${SMOKE_USER}c\",\"password\":\"$SMOKE_PASS\",\"confirmPassword\":\"$SMOKE_PASS\",\"deviceId\":\"smoke-device\",\"consents\":[]}}"
+if [ "$RESP_CODE" = "400" ]; then
+  pass "đăng ký không đồng ý điều khoản bị chặn"
+else
+  fail "đăng ký thiếu đồng ý điều khoản vẫn qua" "HTTP $RESP_CODE"
+fi
+
+call POST /api/v1/auth/register "{\"registration\":{\"username\":\"$SMOKE_USER\",\"password\":\"$SMOKE_PASS\",\"confirmPassword\":\"$SMOKE_PASS\",\"deviceId\":\"smoke-device\",\"consents\":$CONSENTS_TERMS}}"
 ACCESS_TOKEN=$(json_str "$RESP_BODY" accessToken)
 REFRESH_TOKEN=$(json_str "$RESP_BODY" refreshToken)
 
@@ -313,7 +334,7 @@ else
   fail "profileComplete sai ngay sau khi đăng ký" "$RESP_BODY"
 fi
 
-call POST /api/v1/auth/register "{\"registration\":{\"username\":\"${SMOKE_USER}x\",\"password\":\"$SMOKE_PASS\",\"confirmPassword\":\"KhacHoanToan@9\",\"deviceId\":\"d\"}}"
+call POST /api/v1/auth/register "{\"registration\":{\"username\":\"${SMOKE_USER}x\",\"password\":\"$SMOKE_PASS\",\"confirmPassword\":\"KhacHoanToan@9\",\"deviceId\":\"d\",\"consents\":$CONSENTS_TERMS}}"
 if [ "$RESP_CODE" = "400" ]; then
   pass "mật khẩu xác nhận không khớp bị chặn"
 else
@@ -479,7 +500,7 @@ fi
 
 # Username được giữ lại có chủ đích: xoá nó đi thì người khác đăng ký lại đúng
 # tên đó và mạo danh trong lịch sử giao dịch cũ.
-call POST /api/v1/auth/register "{\"registration\":{\"username\":\"$SMOKE_USER\",\"password\":\"$SMOKE_PASS\",\"confirmPassword\":\"$SMOKE_PASS\",\"deviceId\":\"d\"}}"
+call POST /api/v1/auth/register "{\"registration\":{\"username\":\"$SMOKE_USER\",\"password\":\"$SMOKE_PASS\",\"confirmPassword\":\"$SMOKE_PASS\",\"deviceId\":\"d\",\"consents\":$CONSENTS_TERMS}}"
 if [ "$RESP_CODE" = "409" ]; then
   pass "username của tài khoản đã xoá không ai chiếm được"
 else
@@ -495,7 +516,7 @@ echo "Hồ sơ và cổng đăng bài"
 PROFILE_USER="profile$(date +%s)$$"
 PROFILE_PHONE="+${PROFILE_USER#profile}"
 PROFILE_EMAIL="${PROFILE_USER}@example.com"
-call POST /api/v1/auth/register "{\"registration\":{\"username\":\"$PROFILE_USER\",\"password\":\"$SMOKE_PASS\",\"confirmPassword\":\"$SMOKE_PASS\",\"deviceId\":\"profile-device\"}}"
+call POST /api/v1/auth/register "{\"registration\":{\"username\":\"$PROFILE_USER\",\"password\":\"$SMOKE_PASS\",\"confirmPassword\":\"$SMOKE_PASS\",\"deviceId\":\"profile-device\",\"consents\":$CONSENTS_WITH_LOCATION}}"
 PROFILE_ACCESS_TOKEN=$(json_str "$RESP_BODY" accessToken)
 
 # F07: account mới thiếu 4 field profile thì phải bị chặn trước khi tạo bài.

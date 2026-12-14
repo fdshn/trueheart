@@ -271,6 +271,19 @@ describe('ProcessBroadcastUseCase', () => {
     expect(result.processed).toBe(2);
   });
 
+  it('chỉ chọn người đã đồng ý nhận thông báo quảng bá', async () => {
+    // Broadcast Admin là quảng bá: thiếu cờ này là gửi cho người đã từ chối (08/12/2026).
+    const deps = makeDeps({ users: 2 });
+
+    await processor(deps).handle({});
+
+    for (const [params] of deps.audience.findActiveUserIdsAfter.mock.calls)
+      expect(
+        (params as unknown as { requirePromotionalConsent: boolean })
+          .requirePromotionalConsent,
+      ).toBe(true);
+  });
+
   it('ghi tiến độ SAU MỖI LÔ, không chờ hết vòng', async () => {
     // Mất kết nối ở lô thứ 120 mà chưa ghi gì thì con trỏ vẫn ở 0.
     const deps = makeDeps({ users: 5 });

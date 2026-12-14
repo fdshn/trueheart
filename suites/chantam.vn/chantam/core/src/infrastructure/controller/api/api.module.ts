@@ -9,6 +9,7 @@ import { CategoryControllerModule } from './category/category.module';
 import { CharityCampaignControllerModule } from './charity-campaign/charity-campaign.module';
 import { ChatControllerModule } from './chat/chat.module';
 import { CheckInControllerModule } from './check-in/check-in.module';
+import { ConsentControllerModule } from './consent/consent.module';
 import { DharmaControllerModule } from './dharma/dharma.module';
 import { DiscoveryControllerModule } from './discovery/discovery.module';
 import { EntitlementControllerModule } from './entitlement/entitlement.module';
@@ -41,6 +42,7 @@ import { UserBlockControllerModule } from './user-block/user-block.module';
     BlogControllerModule,
     CharityCampaignControllerModule,
     SponsorBannerControllerModule,
+    ConsentControllerModule,
     MeritControllerModule,
     DharmaControllerModule,
     LeaderboardControllerModule,

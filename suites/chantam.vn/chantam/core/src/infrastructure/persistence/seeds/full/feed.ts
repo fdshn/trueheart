@@ -210,6 +210,47 @@ export async function seedFeed(ctx: ISeedContext): Promise<void> {
     );
 
   await reconcileFeedCounters(ctx);
+  await seedPostViews(ctx);
+}
+
+/**
+ * Số người đã xem bài (14/12). Ai đã bày tỏ cảm xúc hay bình luận trên bài thì chắc chắn
+ * đã mở bài, nên lấy luôn những người đó — trừ chủ bài, đúng luật `recordView`. Rồi tính
+ * lại `view_count` từ dòng gốc, cùng lý do với `reconcileFeedCounters`.
+ */
+async function seedPostViews(ctx: ISeedContext): Promise<void> {
+  // Check dựng schema cũ hơn migration `PostViews` vẫn gọi seed full.
+  const [schema] = await ctx.q<{ ready: boolean }>(
+    `SELECT to_regclass('public.post_views') IS NOT NULL AS ready`,
+  );
+  if (!schema?.ready) return;
+
+  const postIds = [...new Set(Object.values(Subjects))];
+  await ctx.q(
+    `
+      INSERT INTO post_views (post_id, viewer_id)
+      SELECT DISTINCT p.global_id, who.user_id
+        FROM posts p
+        JOIN (
+          SELECT subject_id, user_id FROM content_reactions WHERE subject_type = 'POST'
+          UNION
+          SELECT subject_id, author_id FROM content_comments WHERE subject_type = 'POST'
+        ) who ON who.subject_id = p.global_id
+       WHERE p.global_id = ANY($1::uuid[])
+         AND who.user_id IS DISTINCT FROM p.author_id
+      ON CONFLICT DO NOTHING
+    `,
+    [postIds],
+  );
+  await ctx.q(
+    `
+      UPDATE posts p SET view_count = (
+        SELECT count(*) FROM post_views v WHERE v.post_id = p.global_id
+      )
+      WHERE p.global_id = ANY($1::uuid[])
+    `,
+    [postIds],
+  );
 }
 
 /**

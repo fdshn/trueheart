@@ -24,6 +24,8 @@ import {
   PostTypes,
 } from '@chantam.vn/chantam.core-lib/consts';
 import {
+  classifiedPaymentMethodsGaps,
+  normalizePaymentMethods,
   normalizePostRequirements,
   PostTypesWithRequirements,
 } from '@chantam.vn/chantam.core-lib/models';
@@ -125,12 +127,18 @@ export class UpdatePostUseCase implements IUpdatePostUseCase {
     if (
       (input.price !== undefined ||
         input.negotiable !== undefined ||
-        input.marketPrice !== undefined) &&
+        input.marketPrice !== undefined ||
+        input.paymentMethods !== undefined) &&
       post.postType !== PostTypes.CLASSIFIED
     )
       throw new ValidationFailedException([
-        'price, marketPrice và negotiable chỉ áp dụng cho bài CLASSIFIED',
+        'price, marketPrice, negotiable và paymentMethods chỉ áp dụng cho bài CLASSIFIED',
       ]);
+    if (input.paymentMethods !== undefined) {
+      const paymentGaps = classifiedPaymentMethodsGaps(input.paymentMethods);
+      if (paymentGaps.length > 0)
+        throw new ValidationFailedException(paymentGaps);
+    }
     if (
       input.requirements !== undefined &&
       !PostTypesWithRequirements.includes(post.postType)
@@ -204,6 +212,7 @@ export class UpdatePostUseCase implements IUpdatePostUseCase {
       // khai, còn bỏ trống trường là "không đổi". Gộp hai thứ đó làm người bán
       // không có cách nào rút lại một giá tham khảo gõ sai.
       input.marketPrice !== undefined ||
+      input.paymentMethods !== undefined ||
       requirements !== undefined ||
       minimumCondition !== undefined;
 
@@ -250,6 +259,13 @@ export class UpdatePostUseCase implements IUpdatePostUseCase {
               ...(input.marketPrice === undefined
                 ? {}
                 : { marketPrice: input.marketPrice }),
+              ...(input.paymentMethods === undefined
+                ? {}
+                : {
+                    paymentMethods: normalizePaymentMethods(
+                      input.paymentMethods,
+                    ),
+                  }),
               ...(command.post.condition === undefined
                 ? {}
                 : { condition: command.post.condition }),

@@ -12,6 +12,7 @@ import {
 import { Injectable } from '@nestjs/common';
 import { InjectEntityManager } from '@nestjs/typeorm';
 import { EntityManager } from 'typeorm';
+import { buildBroadcastAudienceFilter } from './sql/broadcast-audience-filter';
 import { updateReturning } from './update-returning';
 
 interface IRow {
@@ -274,29 +275,11 @@ export class NotificationBroadcastRepository implements INotificationBroadcastRe
    */
   public async countAudience(audience: IBroadcastAudience): Promise<number> {
     const values: unknown[] = [];
-    let filter = '';
-
-    if (audience.type === 'GROUP') {
-      values.push(audience.groupId);
-      filter = `AND EXISTS (
-        SELECT 1 FROM group_memberships member
-         WHERE member.user_id = users.global_id
-           AND member.group_id = $${values.length}
-           AND member.status = 'ACTIVE'
-      )`;
-    } else if (audience.type === 'AREA') {
-      values.push(
-        audience.centerLng,
-        audience.centerLat,
-        audience.radiusMeters,
-      );
-      filter = `AND users.default_location IS NOT NULL
-        AND ST_DWithin(
-          users.default_location,
-          ST_SetSRID(ST_MakePoint($${values.length - 2}, $${values.length - 1}), 4326)::geography,
-          $${values.length}
-        )`;
-    }
+    // Chỉ broadcast Admin đếm qua đây, nên luôn đòi đồng ý nhận quảng bá — cùng cờ mà
+    // `ProcessBroadcastUseCase` truyền cho truy vấn gửi.
+    const filter = buildBroadcastAudienceFilter(audience, values, {
+      requirePromotionalConsent: true,
+    });
 
     const [row] = await this.manager.query<{ total: string }[]>(
       `SELECT count(*)::text AS total FROM users

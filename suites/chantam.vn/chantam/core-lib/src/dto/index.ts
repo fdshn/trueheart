@@ -4,6 +4,7 @@ export * from './author';
 export * from './category';
 export * from './chat';
 export * from './check-in';
+export * from './consent';
 export * from './dharma';
 export * from './discovery';
 export * from './entitlement';

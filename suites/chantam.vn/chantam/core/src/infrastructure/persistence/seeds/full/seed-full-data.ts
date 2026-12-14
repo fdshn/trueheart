@@ -5,6 +5,7 @@ import { seedCharity } from './charity';
 import { seedCharityProject } from './charity-project';
 import { seedCheckIns } from './check-ins';
 import { seedCommunity } from './community';
+import { seedConsents } from './consents';
 import { seedContentAndInbox } from './content-inbox';
 import { seedDharmaLibrary } from './dharma-library';
 import { seedDharmaAndMerit } from './dharma-merit';
@@ -26,6 +27,8 @@ export const SeedSections: ReadonlyArray<
   [string, (ctx: ISeedContext) => Promise<void>]
 > = [
   ['người dùng, vai trò, SĐT, giới thiệu, hạng', seedPeople],
+  // Ngay sau người: ai cũng phải đồng ý điều khoản trước khi làm gì khác.
+  ['đồng ý điều khoản sử dụng dữ liệu', seedConsents],
   ['bài đăng, xin nhận, giao dịch, chat, đánh giá', seedGifting],
   ['Dharma Hub và công đức', seedDharmaAndMerit],
   [

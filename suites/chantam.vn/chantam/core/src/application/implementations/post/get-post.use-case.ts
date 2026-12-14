@@ -66,6 +66,17 @@ export class GetPostUseCase implements IGetPostUseCase {
 
     const isAuthor = command.currentUserId === post.authorId;
 
+    // Số NGƯỜI đã xem (14/12): mỗi tài khoản một lần, không tính chủ bài, không tính khách
+    // ẩn danh. Ghi SAU khi đã qua ngưỡng xem ở trên, nên bài người này không được xem thì
+    // cũng không được đếm.
+    if (command.currentUserId && !isAuthor) {
+      const viewCount = await this.postRepository.recordView(
+        post.globalId,
+        command.currentUserId,
+      );
+      if (viewCount !== null) post.viewCount = viewCount;
+    }
+
     // Hai bên trong lượt trao thấy toạ độ THẬT, dùng ĐÚNG ngưỡng đã mở cho thông tin
     // liên lạc ở dưới: `isReceiverOfPost` (giao dịch ACCEPTED/DELIVERING/COMPLETED).
     //
@@ -179,6 +190,7 @@ export class GetPostUseCase implements IGetPostUseCase {
       reactionCount: post.reactionCount,
       commentCount: post.commentCount,
       shareCount: post.shareCount,
+      viewCount: post.viewCount,
       myReaction: summary.myReaction,
       reactionBreakdown: summary.breakdown,
       share: postShareLinkOf(this.config.web.publicBaseUrl, post.shareCode),

@@ -9,6 +9,7 @@ import { CharityCampaignUseCaseModule } from './implementations/charity-campaign
 import { CharityProjectModule } from './implementations/charity-project/charity-project.module';
 import { ChatModule } from './implementations/chat/chat.module';
 import { CheckInModule } from './implementations/check-in/check-in.module';
+import { ConsentUseCaseModule } from './implementations/consent/consent.module';
 import { DharmaUseCaseModule } from './implementations/dharma/dharma.module';
 import { DiscoveryModule } from './implementations/discovery/discovery.module';
 import { EntitlementModule } from './implementations/entitlement/entitlement.module';
@@ -54,6 +55,7 @@ import { UserBlockModule } from './implementations/user-block/user-block.module'
     CharityCampaignUseCaseModule,
     CharityProjectModule,
     SponsorBannerUseCaseModule,
+    ConsentUseCaseModule,
     MeritUseCaseModule,
     DharmaUseCaseModule,
     HomeCampaignUseCaseModule,
