@@ -20,6 +20,7 @@ import {
 } from '@chantam.vn/chantam.core-lib/consts';
 import {
   computeGiftValueBonus,
+  DefaultWantedAvailableDays,
   pickNextCandidate,
   postExpiryDateFor,
   quoteRedemption,
@@ -64,7 +65,7 @@ function check(label: string, ok: boolean, detail = ''): void {
   if (!ok) failures.push(`${label}${detail ? ` — ${detail}` : ''}`);
 }
 
-/** Số ngày giữa hai mốc, làm tròn — đủ cho các phép so mốc 7/30/37. */
+/** Số ngày giữa hai mốc, làm tròn — đủ cho các phép so mốc 7/23/30. */
 function daysBetween(from: Date, to: Date): number {
   return Math.round((to.getTime() - from.getTime()) / (24 * 3600 * 1000));
 }
@@ -231,7 +232,9 @@ async function main(): Promise<void> {
       );
 
     // ── 1. Đăng ngày 1, không ai phản hồi ───────────────────────────────────
-    console.log('1. Bài không có phản hồi: 7 ngày rồi 30 ngày, KHÔNG 3 tháng');
+    console.log(
+      '1. Bài không có phản hồi: hạn xét 7 ngày, sống 30 ngày (15/12), KHÔNG 3 tháng',
+    );
 
     const quietId = randomUUID();
     const quiet = await seedPost({
@@ -252,20 +255,22 @@ async function main(): Promise<void> {
       `${daysBetween(quiet.publishedAt, quietRow.selection_deadline)} ngày`,
     );
     check(
-      'hạn bài là 37 ngày từ lúc đăng — 7 cộng 30, không phải 3 tháng',
-      daysBetween(quiet.publishedAt, quietRow.expires_at) === 37,
+      'hạn bài OFFER mặc định 30 ngày từ lúc đăng (15/12), không phải 3 tháng',
+      daysBetween(quiet.publishedAt, quietRow.expires_at) ===
+        DefaultWantedAvailableDays,
       `${daysBetween(quiet.publishedAt, quietRow.expires_at)} ngày`,
     );
     check(
-      'giai đoạn 30 ngày là khoảng GIỮA hai mốc, không cần cột trạng thái',
-      daysBetween(quietRow.selection_deadline, quietRow.expires_at) === 30,
+      'hạn xét nằm TRƯỚC hạn bài: còn 23 ngày nhận phản hồi sau khi xét',
+      daysBetween(quietRow.selection_deadline, quietRow.expires_at) ===
+        DefaultWantedAvailableDays - SelectionWindowDays,
       `${daysBetween(quietRow.selection_deadline, quietRow.expires_at)} ngày`,
     );
 
     // Ngày 8: quá hạn chọn người, chưa quá hạn bài.
     const dueAtDayEight = await requests.findPostsDueForSelection(50);
     check(
-      'ngày 8 bài KHÔNG hết hạn — nó vừa vào giai đoạn 30 ngày',
+      'ngày 8 bài KHÔNG hết hạn — đã qua hạn xét nhưng chưa tới hạn bài',
       (await posts.expireDuePosts(new Date())).expiredPosts.every(
         (post) => post.postId !== quietId,
       ),
@@ -276,7 +281,7 @@ async function main(): Promise<void> {
       `${dueAtDayEight.length} bài tới hạn chọn`,
     );
 
-    // Ngày 38: quá cả hạn bài.
+    // Ngày 31: quá cả hạn bài.
     await dataSource.query(
       `UPDATE posts SET expires_at = now() - interval '1 hour'
        WHERE global_id = $1`,
@@ -284,7 +289,7 @@ async function main(): Promise<void> {
     );
     const expired = await posts.expireDuePosts(new Date());
     check(
-      'hết giai đoạn 30 ngày mà vẫn không ghép được thì EXPIRED',
+      'hết hạn bài mà vẫn không ghép được thì EXPIRED',
       expired.expiredPosts.some((post) => post.postId === quietId),
       `${expired.expiredPosts.length} bài hết hạn`,
     );
@@ -309,10 +314,11 @@ async function main(): Promise<void> {
       instantId,
     ]);
     check(
-      'bài INSTANT cũng qua mốc 7 ngày và cũng hết hạn ở 37 ngày',
+      'bài INSTANT cũng qua mốc 7 ngày và cũng hết hạn ở 30 ngày',
       daysBetween(instant.publishedAt, instantRow.selection_deadline) ===
         SelectionWindowDays &&
-        daysBetween(instant.publishedAt, instantRow.expires_at) === 37,
+        daysBetween(instant.publishedAt, instantRow.expires_at) ===
+          DefaultWantedAvailableDays,
       `${daysBetween(instant.publishedAt, instantRow.selection_deadline)} + ${daysBetween(instantRow.selection_deadline, instantRow.expires_at)}`,
     );
 

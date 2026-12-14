@@ -173,6 +173,7 @@ describe('CreatePostUseCase', () => {
           estimatedValue: 1_500_000,
           // Không khai điều kiện thì khoá vẫn có mặt với `null` (15/11).
           requirements: null,
+          availableDay: 30,
         },
       }),
     );
@@ -614,7 +615,7 @@ describe('CreatePostUseCase · đồng hồ 7 + 30 ngày (CHỐT-10)', () => {
     expect(days(saved.selectionDeadline as Date)).toBe(7);
   });
 
-  it('OFFER hết hạn sau 37 ngày, và ĐÚNG BẰNG hạn xét + 30 ngày', async () => {
+  it('OFFER mặc định hết hạn sau 30 ngày, hạn xét 7 ngày', async () => {
     const deps = makeDeps();
 
     await run(
@@ -623,14 +624,8 @@ describe('CreatePostUseCase · đồng hồ 7 + 30 ngày (CHỐT-10)', () => {
     );
 
     const saved = deps.posts.createPostWithinQuota.mock.calls[0][2];
-    // Hai mốc phải CÙNG GỐC. Gọi `new Date()` hai lần cho hai mốc thì chúng lệch
-    // vài milli giây và phép trừ này ra số không chẵn — đó là lý do use case dùng
-    // một biến `publishedAt` duy nhất. Và giai đoạn mở rộng 30 ngày không có cột
-    // trạng thái nào: nó CHÍNH LÀ khoảng giữa hai mốc này.
-    expect(
-      saved.expiresAt.getTime() - (saved.selectionDeadline as Date).getTime(),
-    ).toBe(30 * 24 * 60 * 60 * 1000);
-    expect(days(saved.expiresAt)).toBe(37);
+    expect(days(saved.selectionDeadline as Date)).toBe(7);
+    expect(days(saved.expiresAt)).toBe(30);
   });
 
   it('WANTED nhận hạn xét ngay lúc đăng; không gửi availableDay thì sống 30 ngày (16/11)', async () => {
@@ -769,6 +764,7 @@ describe('CreatePostUseCase · điều kiện cho/nhận `requirements` (15/11)'
       condition: GiftPostConditions.USED,
       estimatedValue: 200_000,
       requirements: 'Ưu tiên sinh viên, tự đến lấy',
+      availableDay: 30,
     });
   });
 
@@ -998,19 +994,22 @@ describe('CreatePostUseCase · phí ship và thời gian tồn tại WANTED (16/
     },
   );
 
-  it('OFFER gửi availableDay -> 400', async () => {
+  it('OFFER gửi availableDay = 10 -> sống 10 ngày, details có availableDay = 10', async () => {
     const deps = makeDeps();
-    await expect(
-      run(deps, {
-        postType: PostTypes.OFFER,
-        condition: GiftPostConditions.USED,
-        estimatedValue: 100_000,
-        availableDay: 10,
-      }),
-    ).rejects.toThrow('availableDay chỉ áp dụng cho bài WANTED');
+    const before = new Date();
+    await run(deps, {
+      postType: PostTypes.OFFER,
+      condition: GiftPostConditions.USED,
+      estimatedValue: 100_000,
+      availableDay: 10,
+    });
+
+    const post = saved(deps);
+    expect(post.details.availableDay).toBe(10);
+    expect(daysAfter(post.expiresAt, before)).toBe(10);
   });
 
-  it('[RF5] OFFER vẫn 7 + 30 ngày, details không có availableDay', async () => {
+  it('OFFER không gửi availableDay -> sống 30 ngày, details.availableDay = 30', async () => {
     const deps = makeDeps();
     const before = new Date();
     await run(deps, {
@@ -1020,7 +1019,44 @@ describe('CreatePostUseCase · phí ship và thời gian tồn tại WANTED (16/
     });
 
     const post = saved(deps);
-    expect(post.details).not.toHaveProperty('availableDay');
-    expect(daysAfter(post.expiresAt, before)).toBe(37);
+    expect(post.details.availableDay).toBe(30);
+    expect(daysAfter(post.expiresAt, before)).toBe(30);
+  });
+
+  it('OFFER selectionMode MANUAL bị chặn 403 nếu không có quyền Kim cương (SELECT_REQUESTER)', async () => {
+    const deps = makeDeps();
+    deps.entitlements.getCapability
+      .mockResolvedValueOnce({ allowed: true, limit: 3 })
+      .mockResolvedValueOnce({ allowed: false, limit: 0 });
+
+    await expect(
+      run(deps, {
+        postType: PostTypes.OFFER,
+        condition: GiftPostConditions.USED,
+        estimatedValue: 100_000,
+        selectionMode: PostSelectionModes.MANUAL,
+      }),
+    ).rejects.toThrow();
+  });
+
+  it('OFFER selectionMode MANUAL cho phép khi có quyền Kim cương (SELECT_REQUESTER)', async () => {
+    const deps = makeDeps();
+    deps.entitlements.getCapability.mockResolvedValue({
+      allowed: true,
+      limit: 3,
+    });
+
+    await run(deps, {
+      postType: PostTypes.OFFER,
+      condition: GiftPostConditions.USED,
+      estimatedValue: 100_000,
+      selectionMode: PostSelectionModes.MANUAL,
+    });
+
+    const raw = deps.posts.createPostWithinQuota.mock
+      .calls[0][2] as unknown as {
+      selectionMode: PostSelectionModes;
+    };
+    expect(raw.selectionMode).toBe(PostSelectionModes.MANUAL);
   });
 });

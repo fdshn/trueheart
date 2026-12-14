@@ -5,6 +5,7 @@ import {
 } from '@/application/contracts/gift-request';
 import {
   GiftRequestNotFoundException,
+  ManualSelectionRequiredException,
   PostInvalidStateException,
   PostNotFoundException,
   SelectRequesterNotAllowedException,
@@ -18,6 +19,7 @@ import {
 import {
   GiftPostStatuses,
   GiftRequestStatuses,
+  PostSelectionModes,
   PostTypes,
 } from '@chantam.vn/chantam.core-lib/consts';
 import { giftTransactionRoles } from '@chantam.vn/chantam.core-lib/models';
@@ -99,6 +101,12 @@ export class AcceptGiftRequestUseCase implements IAcceptGiftRequestUseCase {
       );
       if (!selectCapability?.allowed) {
         throw new SelectRequesterNotAllowedException();
+      }
+      if (
+        post.postType === PostTypes.OFFER &&
+        post.selectionMode !== PostSelectionModes.MANUAL
+      ) {
+        throw new ManualSelectionRequiredException();
       }
     }
 

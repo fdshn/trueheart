@@ -242,7 +242,7 @@ export class CreatePostDto implements ICreatePostDto {
     maximum: MaxWantedAvailableDays,
     default: DefaultWantedAvailableDays,
     description:
-      'Chỉ bài WANTED: số ngày bài tồn tại kể từ lúc đăng (1–30, mặc định 30). Bài hết hạn sau đúng số ngày này, không tự mở thêm; hạn xét chọn = min(7, availableDay − 1) ngày. Loại bài khác gửi lên là 400. Trả lại ở `post.details.availableDay` (bài đăng trước 16/11 không có khoá này).',
+      'Áp dụng cho bài OFFER và WANTED: số ngày bài tồn tại hiển thị kể từ lúc đăng (1–30, mặc định 30). Bài hết hạn sau đúng số ngày này; hạn xét chọn = min(7, availableDay − 1) ngày. Loại bài khác gửi lên là 400.',
   })
   @IsOptional()
   @Type(() => Number)
@@ -255,7 +255,7 @@ export class CreatePostDto implements ICreatePostDto {
     enum: PostSelectionModes,
     default: PostSelectionModes.OPTIMAL,
     description:
-      'Chế độ chọn người nhận. Chỉ áp dụng cho bài tặng (OFFER). Mặc định là OPTIMAL.',
+      'Chế độ chọn người nhận. Chỉ áp dụng cho bài tặng (OFFER). Mặc định là OPTIMAL. MANUAL chỉ dành cho hạng Kim cương (SELECT_REQUESTER).',
   })
   @ValidateIf((post) => post.postType === PostTypes.OFFER)
   @IsOptional()

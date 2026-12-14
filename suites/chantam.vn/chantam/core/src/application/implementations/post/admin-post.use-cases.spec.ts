@@ -149,13 +149,13 @@ describe('ModerateAdminPostUseCase', () => {
   });
 
   it.each([
-    ['OFFER đi vòng đời 7+30', PostTypes.OFFER, 37],
+    ['OFFER mặc định 30 ngày (15/12)', PostTypes.OFFER, 30],
     ['CLASSIFIED giữ ba tháng', PostTypes.CLASSIFIED, 92],
   ])(
     'hạn dự phòng lúc duyệt theo LOẠI bài: %s',
     async (_label, postType, approxDays) => {
       // Trước 11/10 chỗ này trả `postExpiryDate(now)` cho MỌI loại bài, tức ba
-      // tháng. CHỐT-10 cho `OFFER` vòng đời 37 ngày, nên một con số dùng chung là
+      // tháng. `OFFER` có vòng đời riêng (30 ngày từ 15/12), nên một con số dùng chung là
       // hai luật nói một mức.
       //
       // Đây là hạn DỰ PHÒNG: repository ghi `COALESCE(expires_at, $3)` nên nó chỉ

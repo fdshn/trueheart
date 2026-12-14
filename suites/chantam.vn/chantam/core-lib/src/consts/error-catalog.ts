@@ -577,6 +577,15 @@ export const CoreErrors = defineErrorCatalog(ErrorOrigin, {
       'Thứ hạng hiện tại của bạn chưa được tự chọn người nhận. Hết hạn xét, hệ thống sẽ tự chọn theo tiêu chí Ban quản trị cấu hình; bạn vẫn xem được danh sách và từ chối yêu cầu không hợp lệ',
   },
 
+  MANUAL_SELECTION_REQUIRED: {
+    code: ErrorCodes.MANUAL_SELECTION_REQUIRED,
+    httpStatus: HttpStatus.CONFLICT,
+    // Khác SELECT_REQUESTER_NOT_ALLOWED: người gọi CÓ quyền, nhưng bài đã chọn để hệ
+    // thống tự xét. Nói rõ để chủ bài Kim Cương không tưởng mình bị tước quyền.
+    message: () =>
+      'Bài này đang để hệ thống tự chọn người nhận. Chỉ bài đăng ở chế độ "Chọn người nhận" (dành cho hạng Kim Cương) mới được chọn tay',
+  },
+
   POST_CHARITY_TRANSFER_INVALID_STATE: {
     code: ErrorCodes.POST_CHARITY_TRANSFER_INVALID_STATE,
     httpStatus: HttpStatus.CONFLICT,
