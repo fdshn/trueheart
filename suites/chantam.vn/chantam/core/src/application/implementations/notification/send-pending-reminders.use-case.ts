@@ -143,8 +143,10 @@ export class SendPendingRemindersUseCase implements ISendPendingRemindersUseCase
           `${cycle.giftsDone}/${cycle.requiredGifts} lượt trao và ` +
           `${cycle.referralsDone}/${cycle.requiredReferrals} lượt mời. ` +
           `Không đủ chỉ tiêu sẽ bị trừ ${cycle.penaltyPoints} điểm.`,
-        referenceType: 'RANK_MAINTENANCE_CYCLE',
-        referenceId: cycle.cycleId,
+        // KHÔNG gắn `referenceId`: id chu kỳ là BIGSERIAL ("42") còn
+        // `notifications.reference_id` là uuid — gắn vào là 22P02 và cả job chết, kéo
+        // theo lời nhắc bài sắp hết hạn phía sau (production 14/12). App điều hướng
+        // bằng `target` RANK; còn "mỗi chu kỳ một lần" do `idempotencyKey` giữ.
         target: { type: NotificationTargetTypes.RANK, id: null },
         idempotencyKey: `RANK_MAINTENANCE_REMINDER:${cycle.cycleId}`,
         variables: {
