@@ -110,6 +110,13 @@ export class PostEntity
 
   @ApiProperty({
     description:
+      'Số người đã xem bài — mỗi tài khoản một lần, không tính chủ bài và khách ẩn danh',
+  })
+  @Column({ name: 'view_count', type: 'int', default: 0 })
+  viewCount: number;
+
+  @ApiProperty({
+    description:
       'Mã chia sẻ ngắn, không tuần tự (PR #46 §4) — mở bài qua `GET /posts/share/:shareCode`',
   })
   @Index('UQ_posts_share_code', { unique: true })

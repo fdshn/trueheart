@@ -127,6 +127,7 @@ export class ListUserPostsUseCase implements IListUserPostsUseCase {
         reactionCount: post.reactionCount,
         commentCount: post.commentCount,
         shareCount: post.shareCount,
+        viewCount: post.viewCount,
         myReaction: myReactions.get(post.globalId) ?? null,
       })),
       meta: new PaginationMetaDto(page, take, total),

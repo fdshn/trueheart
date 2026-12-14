@@ -10,6 +10,7 @@ import {
   GiftPostConditions,
   GiftPostStatuses,
   GiftRequestStatuses,
+  PaymentMethods,
   PostSelectionModes,
   PostTypes,
   PublicDiscoveryPostType,
@@ -35,6 +36,8 @@ export interface IPostFeedInteractionDto {
   reactionCount: number;
   commentCount: number;
   shareCount: number;
+  /** Số người đã xem bài — mỗi tài khoản một lần, không tính chủ bài và khách ẩn danh. */
+  viewCount: number;
   /** Cảm xúc của người gọi. `null` khi chưa bày tỏ hoặc chưa đăng nhập. */
   myReaction: ReactionKinds | null;
 }
@@ -105,6 +108,11 @@ export interface ICreatePostDto extends ICreatePostCommonDto {
   marketPrice?: number;
   /** Có thương lượng giá hay không. Chỉ dùng cho bài CLASSIFIED. */
   negotiable?: boolean;
+  /**
+   * Phương thức thanh toán người bán nhận (14/12). BẮT BUỘC ít nhất một với bài CLASSIFIED,
+   * cấm với loại khác. Chỉ là lời khai — hệ thống không xử lý tiền.
+   */
+  paymentMethods?: PaymentMethods[];
   /** Chế độ tìm người nhận — chỉ áp dụng cho bài OFFER, mặc định OPTIMAL. */
   selectionMode?: PostSelectionModes;
   /**
@@ -589,6 +597,8 @@ export interface IUpdatePostDto {
   /** Giá thị trường tự khai (CHỐT-05). Gửi `null` để xoá con số đã khai. */
   marketPrice?: number | null;
   negotiable?: boolean;
+  /** Bỏ trống = giữ nguyên. Không xoá được: tin rao bán luôn phải có ít nhất một. */
+  paymentMethods?: PaymentMethods[];
   title?: string;
   description?: string;
   areaLabel?: string;

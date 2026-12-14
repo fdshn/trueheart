@@ -1,11 +1,14 @@
+import { PaymentMethods } from '../consts/payment-methods';
 import { PostTypes } from '../consts/post-types';
 import {
   MaxClassifiedPrice,
   classifiedDiscountPercent,
   classifiedDiscountPercentOfDetails,
+  classifiedPaymentMethodsGaps,
   classifiedPricingGaps,
   isClassifiedPrice,
   isClassifiedPricingType,
+  normalizePaymentMethods,
 } from './classified';
 
 describe('isClassifiedPricingType', () => {
@@ -158,5 +161,25 @@ describe('classifiedPricingGaps', () => {
         marketPrice: MaxClassifiedPrice + 1,
       }),
     ).toHaveLength(1);
+  });
+});
+
+describe('phương thức thanh toán của tin rao bán (14/12)', () => {
+  it('khử trùng lặp và xếp theo thứ tự cố định, không theo thứ tự gửi lên', () => {
+    expect(
+      normalizePaymentMethods([
+        PaymentMethods.BANK_TRANSFER,
+        PaymentMethods.CASH,
+        PaymentMethods.BANK_TRANSFER,
+      ]),
+    ).toEqual([PaymentMethods.CASH, PaymentMethods.BANK_TRANSFER]);
+  });
+
+  it('bắt buộc ít nhất một phương thức hợp lệ', () => {
+    expect(classifiedPaymentMethodsGaps([PaymentMethods.CASH])).toEqual([]);
+    expect(classifiedPaymentMethodsGaps(undefined)).toHaveLength(1);
+    expect(classifiedPaymentMethodsGaps([])).toHaveLength(1);
+    expect(classifiedPaymentMethodsGaps('CASH')).toHaveLength(1);
+    expect(classifiedPaymentMethodsGaps(['CASH', 'MOMO'])).toHaveLength(1);
   });
 });

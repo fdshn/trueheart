@@ -62,6 +62,12 @@ export class MyPostItemDto implements IMyPostItemDto {
   @ApiProperty({ example: 12 }) reactionCount: number;
   @ApiProperty({ example: 3 }) commentCount: number;
   @ApiProperty({ example: 1 }) shareCount: number;
+  @ApiProperty({
+    example: 40,
+    description:
+      'Số người đã xem bài — mỗi tài khoản một lần, không tính chủ bài và khách ẩn danh',
+  })
+  viewCount: number;
 
   @ApiPropertyOptional({
     enum: ReactionKinds,

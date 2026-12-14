@@ -235,6 +235,13 @@ export class GetPostResponseDto implements IGetPostResponseDto {
   @ApiProperty({ example: 1, description: 'Số lần chia sẻ đã ghi nhận' })
   shareCount: number;
 
+  @ApiProperty({
+    example: 40,
+    description:
+      'Số người đã xem bài — mỗi tài khoản một lần, không tính chủ bài và khách ẩn danh',
+  })
+  viewCount: number;
+
   @ApiPropertyOptional({
     enum: ReactionKinds,
     nullable: true,

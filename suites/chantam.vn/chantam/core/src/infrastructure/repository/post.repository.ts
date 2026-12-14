@@ -1135,6 +1135,36 @@ export class PostRepository
     });
   }
 
+  public async recordView(
+    postId: string,
+    viewerId: string,
+  ): Promise<number | null> {
+    // MỘT câu lệnh: lượt INSERT trùng khoá không trả dòng nào, nên UPDATE không chạy.
+    // Hai lần mở đồng thời của cùng một người vì thế chỉ tăng một lần, và số đếm không
+    // bao giờ lệch khỏi `post_views`. Không đụng `updated_at` — xem migration `PostViews`.
+    //
+    // `updateReturning` chứ không `manager.query`: câu lệnh NGOÀI CÙNG là UPDATE, nên dù
+    // có CTE phía trước TypeORM vẫn bọc kết quả thành `[rows, affected]`.
+    const [row] = await updateReturning<{ view_count: number }>(
+      this.manager,
+      `WITH inserted AS (
+         INSERT INTO post_views (post_id, viewer_id)
+         SELECT p.global_id, $2::uuid
+           FROM posts p
+          WHERE p.global_id = $1::uuid AND p.deleted_at IS NULL
+         ON CONFLICT (post_id, viewer_id) DO NOTHING
+         RETURNING post_id
+       )
+       UPDATE posts
+          SET view_count = view_count + 1
+         FROM inserted
+        WHERE posts.global_id = inserted.post_id
+       RETURNING posts.view_count`,
+      [postId, viewerId],
+    );
+    return row ? Number(row.view_count) : null;
+  }
+
   public async countPublishedByAuthor(authorId: string): Promise<number> {
     return this.createQueryBuilder('post')
       .where('post.authorId = :authorId', { authorId })

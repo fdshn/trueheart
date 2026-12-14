@@ -2,6 +2,7 @@ import {
   DeliveryMethods,
   GenericMvpPostTypes,
   GiftPostConditions,
+  PaymentMethods,
   PostSelectionModes,
   PostTypes,
   ShipPayers,
@@ -25,6 +26,9 @@ import {
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayNotEmpty,
+  IsArray,
   IsBoolean,
   IsDefined,
   IsEnum,
@@ -44,6 +48,8 @@ import { PostEntity } from '../../../entity/post.entity';
 import { GeoPointDto } from '../geo-point.dto';
 
 const MaxTotalQuantity = 10_000;
+/** Trần độ dài mảng — đủ chứa mọi giá trị enum kể cả khi gửi trùng một lượt. */
+const MaxPaymentMethods = Object.values(PaymentMethods).length * 2;
 const MaxEstimatedValue = 1_000_000_000;
 
 /** Trần giá rao bán. Cùng bậc với trần giá trị ước tính để hai bên không lệch. */
@@ -155,6 +161,22 @@ export class CreatePostDto implements ICreatePostDto {
   @IsOptional()
   @IsBoolean()
   negotiable?: boolean;
+
+  @ApiPropertyOptional({
+    enum: PaymentMethods,
+    isArray: true,
+    example: [PaymentMethods.CASH, PaymentMethods.BANK_TRANSFER],
+    description:
+      'Phương thức thanh toán người bán nhận: CASH (tiền mặt), BANK_TRANSFER (chuyển khoản). ' +
+      'Chọn được nhiều. Chỉ là lời khai — hệ thống không xử lý tiền. ' +
+      'BẮT BUỘC ít nhất một với bài CLASSIFIED; loại bài khác gửi lên là 400.',
+  })
+  @ValidateIf((post) => post.postType === PostTypes.CLASSIFIED)
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(MaxPaymentMethods)
+  @IsEnum(PaymentMethods, { each: true })
+  paymentMethods?: PaymentMethods[];
 
   @ApiProperty({ type: () => GeoPointDto })
   @IsDefined()

@@ -12,6 +12,7 @@ import {
 import {
   DeliveryMethods,
   GiftPostConditions,
+  PaymentMethods,
   PostSelectionModes,
   PostTypes,
   ShipPayers,
@@ -46,6 +47,7 @@ function makePost(overrides: Partial<IPostEntity> = {}): IPostEntity {
     reactionCount: 0,
     commentCount: 0,
     shareCount: 0,
+    viewCount: 0,
     isSos: false,
     deliveryMethod: null,
     shipPayer: null,
@@ -240,6 +242,34 @@ describe('UpdatePostUseCase', () => {
         post: { estimatedValue: 100 },
       }),
     ).rejects.toThrow();
+  });
+  it('CLASSIFIED sửa được phương thức thanh toán, lưu đã chuẩn hoá (14/12)', async () => {
+    const { useCase, posts } = setup({
+      postType: PostTypes.CLASSIFIED,
+      details: { price: 100, paymentMethods: [PaymentMethods.CASH] },
+    });
+    await useCase.handle({
+      postId: PostId,
+      userId: AuthorId,
+      post: {
+        paymentMethods: [PaymentMethods.BANK_TRANSFER, PaymentMethods.CASH],
+      },
+    });
+    expect(posts.updateOwnedContent.mock.calls[0][0].changes.details).toEqual({
+      price: 100,
+      paymentMethods: [PaymentMethods.CASH, PaymentMethods.BANK_TRANSFER],
+    });
+  });
+  it('bài không phải rao bán gửi paymentMethods thì 400 (14/12)', async () => {
+    const { useCase, posts } = setup({ postType: PostTypes.OFFER });
+    await expect(
+      useCase.handle({
+        postId: PostId,
+        userId: AuthorId,
+        post: { paymentMethods: [PaymentMethods.CASH] },
+      }),
+    ).rejects.toBeInstanceOf(ValidationFailedException);
+    expect(posts.updateOwnedContent).not.toHaveBeenCalled();
   });
   it('WANTED supports quantity and content but not condition/price', async () => {
     const { useCase } = setup({ postType: PostTypes.WANTED });

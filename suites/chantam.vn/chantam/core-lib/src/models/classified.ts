@@ -37,6 +37,7 @@
  * còn một con số lưu sẵn bị trôi thì sai hẳn.
  */
 
+import { PaymentMethods } from '../consts/payment-methods';
 import { PostTypes } from '../consts/post-types';
 
 /**
@@ -150,4 +151,34 @@ export function classifiedPricingGaps(input: {
     );
 
   return gaps;
+}
+
+/**
+ * Phương thức thanh toán người bán nhận (14/12). Bắt buộc ít nhất một với tin rao bán —
+ * thiếu nó thì người mua phải nhắn hỏi mới biết, đúng chỗ ma sát mà trường này để bỏ đi.
+ *
+ * Lưu ở `details.paymentMethods`, đã khử trùng lặp và xếp theo thứ tự của enum: hai tin cùng
+ * nhận "tiền mặt + chuyển khoản" thì lưu giống hệt nhau, bất kể app gửi theo thứ tự nào.
+ */
+const PaymentMethodOrder: readonly PaymentMethods[] =
+  Object.values(PaymentMethods);
+
+export function normalizePaymentMethods(
+  methods: readonly PaymentMethods[],
+): PaymentMethods[] {
+  return PaymentMethodOrder.filter((method) => methods.includes(method));
+}
+
+export function classifiedPaymentMethodsGaps(value: unknown): string[] {
+  const valid =
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every((method) =>
+      PaymentMethodOrder.includes(method as PaymentMethods),
+    );
+  return valid
+    ? []
+    : [
+        `paymentMethods phải có ít nhất một trong: ${PaymentMethodOrder.join(', ')}`,
+      ];
 }

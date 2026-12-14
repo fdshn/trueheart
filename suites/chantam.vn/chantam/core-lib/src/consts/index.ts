@@ -18,6 +18,7 @@ export * from './notification-targets';
 export * from './notification-types';
 export * from './onboarding-task-actions';
 export * from './onboarding-task-evidence';
+export * from './payment-methods';
 export * from './post-selection-modes';
 export * from './post-share';
 export * from './post-types';

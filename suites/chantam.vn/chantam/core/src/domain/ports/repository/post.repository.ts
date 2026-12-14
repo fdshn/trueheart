@@ -320,6 +320,14 @@ export interface IPostRepository extends Repository<IPostEntity> {
     shareCode: string,
     currentUserId?: string,
   ): Promise<IPostEntity | null>;
+  /**
+   * Ghi một người đã xem bài (14/12). Trả `view_count` MỚI khi đây là lần đầu người này
+   * xem, `null` khi họ đã xem trước đó (không tăng) hoặc bài không còn.
+   *
+   * Không kiểm quyền xem và không loại chủ bài — bên gọi đã đi qua `findPublicByGlobalId`
+   * và tự loại chủ bài.
+   */
+  recordView(postId: string, viewerId: string): Promise<number | null>;
   countPublishedByAuthor(authorId: string): Promise<number>;
   /**
    * Đóng vòng đời các bài đã quá hạn.

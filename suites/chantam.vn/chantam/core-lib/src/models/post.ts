@@ -30,6 +30,11 @@ export interface IPost {
   reactionCount: number;
   commentCount: number;
   shareCount: number;
+  /**
+   * Số NGƯỜI đã xem bài (14/12): mỗi tài khoản đăng nhập một lần, không tính chủ bài và
+   * khách ẩn danh. Tăng cùng câu lệnh ghi `post_views` — xem migration `PostViews`.
+   */
+  viewCount: number;
   /** Mã chia sẻ ngắn, không tuần tự, duy nhất (PR #46 §4). Postgres sinh lúc tạo bài. */
   shareCode: string;
   /** Bài Cần gấp / SOS — mở theo capability `POST_SOS` của Rank (F17). */
