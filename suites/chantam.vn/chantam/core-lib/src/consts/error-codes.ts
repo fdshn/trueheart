@@ -176,6 +176,8 @@ export enum ErrorCodes {
   SELECT_REQUESTER_NOT_ALLOWED = 0x06_10,
   /** Rao vặt không tạo yêu cầu xin nhận/lượt trao mới (PR #46 §8). */
   CLASSIFIED_TRANSACTION_NOT_SUPPORTED = 0x06_11,
+  /** Bài tặng không ở chế độ `MANUAL` thì chủ bài không chọn tay người nhận (15/12). */
+  MANUAL_SELECTION_REQUIRED = 0x06_12,
 
   // 0x07 — Point / Rank / Referral M4
   POINT_RULE_UNAVAILABLE = 0x07_01,

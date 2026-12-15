@@ -143,6 +143,8 @@ function expectedDetails(postType: PostTypes): Record<string, unknown> {
       condition: GiftPostConditions.USED,
       estimatedValue: 1_500_000,
       requirements: null,
+      // Thời gian tồn tại (15/12): không gửi thì 30 ngày, lưu lại như bài WANTED.
+      availableDay: 30,
     };
 
   // Bài Muốn xin chỉ mang điều kiện nhận (15/11).

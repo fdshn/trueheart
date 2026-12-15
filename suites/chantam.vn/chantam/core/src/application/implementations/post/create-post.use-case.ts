@@ -11,6 +11,7 @@ import {
   CategoryNotFoundException,
   PostQuotaExceededException,
   PostSosNotAllowedException,
+  SelectRequesterNotAllowedException,
 } from '@/domain/exceptions';
 import {
   ICategoryRepository,
@@ -59,6 +60,7 @@ function buildPostDetails(
       condition: post.condition,
       estimatedValue: post.estimatedValue,
       requirements: normalizePostRequirements(post.requirements) ?? null,
+      availableDay: post.availableDay ?? DefaultWantedAvailableDays,
     };
 
   // Bài Muốn xin: điều kiện nhận (15/11) và thời gian tồn tại người đăng chọn (16/11). Khoá
@@ -226,9 +228,9 @@ export class CreatePostUseCase implements ICreatePostUseCase {
     // đã kiểm: đây là thứ quyết định `expires_at`, và một lối gọi không qua DTO không được
     // tạo ra bài sống 0 ngày hay 300 ngày.
     if (post.availableDay !== undefined) {
-      if (post.postType !== PostTypes.WANTED)
+      if (![PostTypes.OFFER, PostTypes.WANTED].includes(post.postType))
         throw new ValidationFailedException([
-          'availableDay chỉ áp dụng cho bài WANTED',
+          'availableDay chỉ áp dụng cho bài OFFER và WANTED',
         ]);
       if (
         !Number.isInteger(post.availableDay) ||
@@ -255,6 +257,18 @@ export class CreatePostUseCase implements ICreatePostUseCase {
     const selectionMode = usesSelectionLifecycle(post.postType)
       ? (post.selectionMode ?? PostSelectionModes.OPTIMAL)
       : PostSelectionModes.OPTIMAL;
+    if (
+      usesSelectionLifecycle(post.postType) &&
+      selectionMode === PostSelectionModes.MANUAL
+    ) {
+      const selectCapability = await this.entitlementRepository.getCapability(
+        command.userId,
+        'SELECT_REQUESTER',
+      );
+      if (!selectCapability?.allowed) {
+        throw new SelectRequesterNotAllowedException();
+      }
+    }
 
     const totalQuantity = [
       PostTypes.OFFER,
@@ -280,10 +294,10 @@ export class CreatePostUseCase implements ICreatePostUseCase {
     // đúng bằng `selection_deadline + 30 ngày`, và phép kiểm nào so hai cột đó sẽ
     // đỏ theo kiểu không lặp lại được.
     const publishedAt = new Date();
-    // Bài Muốn xin sống đúng `availableDay` ngày (16/11); `OFFER` giữ 7 + 30 ngày của
-    // CHỐT-10; loại khác 3 tháng. Hai mốc tính từ CÙNG một `publishedAt`.
+    // `OFFER` và `WANTED` sống đúng `availableDay` ngày (WANTED từ 16/11, OFFER từ 15/12 —
+    // thay 7 + 30 ngày của CHỐT-10); loại khác 3 tháng. Hai mốc tính từ CÙNG một `publishedAt`.
     const wantedDates =
-      post.postType === PostTypes.WANTED
+      post.postType === PostTypes.WANTED || post.postType === PostTypes.OFFER
         ? wantedLifecycleDates(
             publishedAt,
             post.availableDay ?? DefaultWantedAvailableDays,
@@ -310,8 +324,8 @@ export class CreatePostUseCase implements ICreatePostUseCase {
         remainingQuantity: totalQuantity,
         unit: post.unit ?? null,
         details: buildPostDetails(post),
-        // `OFFER`: 37 ngày (7 xét + 30 mở rộng, CHỐT-10). `WANTED`: `availableDay` ngày.
-        // Loại khác giữ 3 tháng của CHỐT-05/07.
+        // `OFFER`/`WANTED`: `availableDay` ngày (mặc định 30). Loại khác giữ 3 tháng của
+        // CHỐT-05/07.
         expiresAt:
           wantedDates?.expiresAt ??
           postExpiryDateFor(post.postType, publishedAt),

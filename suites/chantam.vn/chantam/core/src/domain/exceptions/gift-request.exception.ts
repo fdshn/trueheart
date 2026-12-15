@@ -28,6 +28,16 @@ export class SelectRequesterNotAllowedException extends ExceptionFrom(
   CoreErrors.SELECT_REQUESTER_NOT_ALLOWED,
 ) {}
 
+/**
+ * Chủ bài ĐỦ hạng nhưng bài tặng không ở chế độ `MANUAL` (15/12): `OPTIMAL` để hệ thống
+ * tự chọn khi hết hạn xét, `INSTANT` trao ngay người đầu tiên. Tách khỏi
+ * `SelectRequesterNotAllowedException` để app phân biệt "chưa đủ hạng" với "bài này
+ * không chọn tay".
+ */
+export class ManualSelectionRequiredException extends ExceptionFrom(
+  CoreErrors.MANUAL_SELECTION_REQUIRED,
+) {}
+
 export class CannotRequestOwnPostException extends ExceptionFrom(
   CoreErrors.CANNOT_REQUEST_OWN_POST,
 ) {}
