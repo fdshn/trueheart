@@ -3615,6 +3615,27 @@ Admin chọn chiến dịch từ dropdown thay vì tự gõ link; database lưu 
 - **Phát:** banner nào có `source_id` (không chỉ `CAMPAIGN`) đều theo điều kiện chiến dịch ở trên —
   chiến dịch đóng là banner Admin gắn nó rời app luôn.
 
+### Banner nhiều ảnh + video (15/12/2026, migration `1805300000000`)
+
+App hiển thị banner với **tối thiểu 1, tối đa 2 ảnh + 0–1 video**. Áp cho mọi banner, kể cả đề xuất
+của chủ chiến dịch.
+
+- **Response** (`GET /banners`, `GET /admin/banners`, tạo/sửa, `promotions`): thêm
+  `imageUrls: string[]` (1–2, theo thứ tự hiển thị) và `videoUrl: string | null`. `imageUrl` **giữ
+  nguyên** = `imageUrls[0]` cho app cũ.
+- **Admin** `POST /admin/banners`: gửi `imageUrls` (1–2 URL https, không trùng) và
+  `videoUrl?: string | null`. Vẫn nhận `imageUrl` kiểu cũ; gửi cả hai thì `imageUrl` phải bằng
+  `imageUrls[0]`, khác nhau → `400`. Video tải qua `POST /charity-campaigns/media/upload`
+  (MP4/MOV/WebM ≤ 25MB) rồi gửi `publicUrl`.
+- `PATCH /admin/banners/:id`: `imageUrls` thay **cả bộ ảnh** (gửi một ảnh = gỡ ảnh 2);
+  `videoUrl: null` gỡ video, bỏ trống giữ nguyên; `imageUrl` lẻ chỉ đổi ảnh 1, giữ ảnh 2.
+- **Chủ chiến dịch** `POST/PATCH /charity-campaigns/:id/promotions`: `imageKeys` (1–2 key ảnh) và
+  `videoKey?: string | null`, đều từ `POST /charity-campaigns/media/upload`. Mỗi key phải là tệp của
+  chính người gửi; key ảnh phải là ảnh, `videoKey` phải là video, sai loại → `400`. `imageKey` cũ vẫn
+  nhận, cùng luật như `imageUrl` ở trên.
+- **Database:** hai cột `secondary_image_url`, `video_url` (có thể trống) với CHECK `https://`.
+  `image_url` vẫn là ảnh 1, NOT NULL — không backfill.
+
 ## 21a. Hệ số tăng điểm chiến dịch (CR 22/11/2026, migration `1804300000000`)
 
 - `POST /charity-campaigns` nhận `requestedPointBonusPercent` ∈ {0, 20, 50, 100} (mặc định 0, sai →

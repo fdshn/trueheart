@@ -16,7 +16,15 @@ export interface IWriteSponsorBannerInput {
   readonly partnerName?: string;
   readonly partnerContact?: string | null;
   readonly title: string;
-  readonly imageUrl: string;
+  /**
+   * Ảnh 1 — đường cũ. Admin mới gửi `imageUrls`; gửi cả hai thì `imageUrl` phải trùng
+   * `imageUrls[0]`. Sửa mà chỉ gửi `imageUrl` thì chỉ đổi ảnh 1, giữ ảnh 2.
+   */
+  readonly imageUrl?: string;
+  /** 1–2 ảnh theo thứ tự hiển thị (15/12). Sửa: gửi là thay CẢ bộ ảnh. */
+  readonly imageUrls?: readonly string[];
+  /** Video https (15/12). Sửa: `null` = gỡ video, bỏ trống = giữ nguyên. */
+  readonly videoUrl?: string | null;
   /** Bỏ trống khi có `campaignId` = server dựng `chantam://campaign/<id>`. */
   readonly targetUrl?: string;
   readonly placement: string;
@@ -145,7 +153,12 @@ export const IDeleteSponsorBannerUseCase = Symbol(
 export interface IPublicSponsorBannerDto {
   readonly globalId: string;
   readonly title: string;
+  /** Ảnh 1 — giữ cho app cũ. */
   readonly imageUrl: string;
+  /** 1–2 ảnh theo thứ tự hiển thị (15/12); `imageUrls[0] === imageUrl`. */
+  readonly imageUrls: string[];
+  /** Video (15/12), `null` khi không có. */
+  readonly videoUrl: string | null;
   readonly targetUrl: string;
   readonly placement: BannerPlacement;
   readonly displayOrder: number;

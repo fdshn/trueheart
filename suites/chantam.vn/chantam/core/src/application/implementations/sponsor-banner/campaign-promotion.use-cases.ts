@@ -29,6 +29,7 @@ import {
   BannerPlacement,
   BannerPlacements,
   CampaignPromotionMaxOpenConfigKey,
+  MaxBannerImages,
   MaxBannerPartnerNameLength,
   MaxBannerTitleLength,
   bannerDisplayTypeGaps,
@@ -36,6 +37,7 @@ import {
   campaignPromotionTargetUrl,
   isBannerImageUrl,
   normalizeCampaignPromotionMaxOpen,
+  secondaryImageAfterLegacyEdit,
 } from '@chantam.vn/chantam.core-lib/models';
 import {
   ForbiddenException,
@@ -58,6 +60,8 @@ function toDto(banner: ISponsorBanner, now: Date): ICampaignPromotionDto {
     globalId: banner.globalId,
     title: banner.title,
     imageUrl: banner.imageUrl,
+    imageUrls: banner.imageUrls,
+    videoUrl: banner.videoUrl,
     targetUrl: banner.targetUrl,
     placement: banner.placement,
     displayType: banner.displayType,
@@ -168,21 +172,103 @@ function prepareChanges(
  * ảnh, và URL phải là `https` vì `CHK_sponsor_banners_image_url` chặn mọi thứ khác — kiểm
  * ở đây để trả 400 nói đúng chuyện thay vì 500 từ Postgres (storage dev chạy `http`).
  */
-async function confirmImage(
+async function confirmMedia(
   storage: IObjectStorage,
   userId: string,
   key: string,
+  field: string,
+  mediaType: 'IMAGE' | 'VIDEO',
 ): Promise<string> {
-  const confirmed = await withStorageValidation('imageKey', () =>
+  const confirmed = await withStorageValidation(field, () =>
     storage.confirmCampaignMediaUpload(userId, key),
   );
-  if (confirmed.mediaType !== 'IMAGE')
-    throw new ValidationFailedException(['imageKey phải là một ảnh']);
+  if (confirmed.mediaType !== mediaType)
+    throw new ValidationFailedException([
+      mediaType === 'IMAGE'
+        ? `${field} phải là một ảnh`
+        : `${field} phải là một video`,
+    ]);
   if (!isBannerImageUrl(confirmed.publicUrl))
     throw new ValidationFailedException([
-      'imageKey: kho ảnh chưa cấp được đường dẫn https cho ảnh này — banner chỉ nhận ảnh https',
+      `${field}: kho chưa cấp được đường dẫn https cho tệp này — banner chỉ nhận https`,
     ]);
   return confirmed.publicUrl;
+}
+
+/** Bộ key ảnh owner gửi, đã kiểm số lượng — `undefined` khi lượt sửa không đụng ảnh. */
+function imageKeysOf(
+  input: Partial<ICampaignPromotionInput>,
+  required: boolean,
+): { keys: readonly string[]; field: string } | undefined {
+  const gaps: string[] = [];
+  let result: { keys: readonly string[]; field: string } | undefined;
+  if (input.imageKeys !== undefined) {
+    const keys = input.imageKeys;
+    if (
+      !Array.isArray(keys) ||
+      keys.length < 1 ||
+      keys.length > MaxBannerImages
+    )
+      gaps.push(`imageKeys phải có từ 1 đến ${MaxBannerImages} ảnh`);
+    else if (new Set(keys).size !== keys.length)
+      gaps.push('imageKeys không được trùng nhau');
+    if (input.imageKey !== undefined && input.imageKey !== keys?.[0])
+      gaps.push(
+        'imageKey phải trùng imageKeys[0] — gửi một trong hai, hoặc cả hai cùng ảnh 1',
+      );
+    result = { keys, field: 'imageKeys' };
+  } else if (input.imageKey !== undefined) {
+    result = { keys: [input.imageKey], field: 'imageKey' };
+  } else if (required) {
+    gaps.push('Phải gửi imageKeys (1–2 ảnh) hoặc imageKey');
+  }
+  if (gaps.length > 0) throw new ValidationFailedException(gaps);
+  return result;
+}
+
+/** Xác minh ảnh + video owner gửi rồi đổi thành cột của banner. */
+async function confirmPromotionMedia(
+  storage: IObjectStorage,
+  userId: string,
+  input: Partial<ICampaignPromotionInput>,
+  images: { keys: readonly string[]; field: string } | undefined,
+): Promise<
+  Pick<ICampaignPromotionChanges, 'imageUrl' | 'secondaryImageUrl' | 'videoUrl'>
+> {
+  const changes: {
+    imageUrl?: string;
+    secondaryImageUrl?: string | null;
+    videoUrl?: string | null;
+  } = {};
+  if (images) {
+    const urls: string[] = [];
+    for (const [i, key] of images.keys.entries())
+      urls.push(
+        await confirmMedia(
+          storage,
+          userId,
+          key,
+          images.field === 'imageKey' ? 'imageKey' : `imageKeys[${i}]`,
+          'IMAGE',
+        ),
+      );
+    changes.imageUrl = urls[0];
+    // `imageKey` lẻ là đường cũ, chỉ chạm ảnh 1. `imageKeys` thay cả bộ.
+    if (images.field === 'imageKeys')
+      changes.secondaryImageUrl = urls[1] ?? null;
+  }
+  if (input.videoKey !== undefined)
+    changes.videoUrl =
+      input.videoKey === null
+        ? null
+        : await confirmMedia(
+            storage,
+            userId,
+            input.videoKey,
+            'videoKey',
+            'VIDEO',
+          );
+  return changes;
 }
 
 @Injectable()
@@ -209,10 +295,11 @@ export class CreateCampaignPromotionUseCase implements ICreateCampaignPromotionU
 
     const input = command.promotion;
     const changes = prepareChanges(input, null);
-    const imageUrl = await confirmImage(
+    const media = await confirmPromotionMedia(
       this.storage,
       command.actorUserId,
-      input.imageKey,
+      input,
+      imageKeysOf(input, true),
     );
     const maxOpen = await readMaxOpen(this.config);
 
@@ -221,7 +308,9 @@ export class CreateCampaignPromotionUseCase implements ICreateCampaignPromotionU
       requestedBy: command.actorUserId,
       partnerName: campaign.title.slice(0, MaxBannerPartnerNameLength),
       title: changes.title as string,
-      imageUrl,
+      imageUrl: media.imageUrl as string,
+      secondaryImageUrl: media.secondaryImageUrl ?? null,
+      videoUrl: media.videoUrl ?? null,
       targetUrl: campaignPromotionTargetUrl(campaign.globalId),
       placement: changes.placement as BannerPlacement,
       displayType: changes.displayType as BannerDisplayType,
@@ -280,16 +369,21 @@ export class UpdateCampaignPromotionUseCase implements IUpdateCampaignPromotionU
 
     const changes: ICampaignPromotionChanges = {
       ...prepareChanges(input, current),
-      ...(input.imageKey === undefined
-        ? {}
-        : {
-            imageUrl: await confirmImage(
-              this.storage,
-              command.actorUserId,
-              input.imageKey,
-            ),
-          }),
+      ...(await confirmPromotionMedia(
+        this.storage,
+        command.actorUserId,
+        input,
+        imageKeysOf(input, false),
+      )),
     };
+    if (
+      secondaryImageAfterLegacyEdit({
+        newImageUrl: changes.imageUrl,
+        newSecondaryImageUrl: changes.secondaryImageUrl,
+        currentSecondaryImageUrl: current.secondaryImageUrl,
+      }) === null
+    )
+      Object.assign(changes, { secondaryImageUrl: null });
 
     const maxOpen = await readMaxOpen(this.config);
     const outcome = await this.banners.updateCampaignPromotion({

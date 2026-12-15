@@ -45,8 +45,11 @@ import {
   MaxBannerTitleLength,
   bannerDisplayTypeGaps,
   bannerGaps,
+  bannerMediaGaps,
   campaignPromotionTargetUrl,
   defaultBannerDisplayType,
+  isBannerImageUrl,
+  secondaryImageAfterLegacyEdit,
 } from '@chantam.vn/chantam.core-lib/models';
 import {
   ForbiddenException,
@@ -73,6 +76,8 @@ function toPublic(banner: ISponsorBanner): IPublicSponsorBannerDto {
     globalId: banner.globalId,
     title: banner.title,
     imageUrl: banner.imageUrl,
+    imageUrls: banner.imageUrls,
+    videoUrl: banner.videoUrl,
     targetUrl: banner.targetUrl,
     placement: banner.placement,
     displayOrder: banner.displayOrder,
@@ -96,6 +101,55 @@ const CampaignLockedFields = [
   'partnerContact',
 ] as const;
 
+const ImageUrlGap = 'imageUrl phải là một đường dẫn https';
+
+/**
+ * Ảnh và video (15/12): tối đa 2 ảnh + 1 video, tối thiểu 1 ảnh.
+ *
+ * `imageUrls` là bộ ảnh ĐẦY ĐỦ — gửi một ảnh nghĩa là gỡ ảnh 2. `imageUrl` lẻ là đường của
+ * app/CMS cũ và chỉ chạm ảnh 1. Gửi cả hai mà khác nhau thì không đoán bên nào đúng.
+ */
+function prepareMedia(input: Partial<IWriteSponsorBannerInput>): {
+  gaps: string[];
+  changes: Partial<IWriteSponsorBannerParams>;
+} {
+  const gaps: string[] = [];
+  const changes: {
+    imageUrl?: string;
+    secondaryImageUrl?: string | null;
+    videoUrl?: string | null;
+  } = {};
+  const images = input.imageUrls;
+
+  if (images !== undefined) {
+    gaps.push(...bannerMediaGaps({ imageUrls: images }));
+    if (
+      input.imageUrl !== undefined &&
+      Array.isArray(images) &&
+      input.imageUrl !== images[0]
+    )
+      gaps.push(
+        'imageUrl phải trùng imageUrls[0] — gửi một trong hai, hoặc cả hai cùng ảnh 1',
+      );
+    if (gaps.length === 0) {
+      changes.imageUrl = images[0];
+      changes.secondaryImageUrl = images[1] ?? null;
+    }
+  } else if (input.imageUrl !== undefined) {
+    // Lượt tạo đã có `bannerGaps` kiểm; lượt sửa thì kiểm ở đây để trả 400 thay vì 500 từ
+    // `CHK_sponsor_banners_image_url`.
+    if (!isBannerImageUrl(input.imageUrl)) gaps.push(ImageUrlGap);
+    changes.imageUrl = input.imageUrl;
+  }
+
+  if (input.videoUrl !== undefined) {
+    if (input.videoUrl !== null && !isBannerImageUrl(input.videoUrl))
+      gaps.push('videoUrl phải là một đường dẫn https');
+    else changes.videoUrl = input.videoUrl;
+  }
+  return { gaps, changes };
+}
+
 /**
  * Đọc và kiểm phần thân chung của một lượt ghi.
  *
@@ -117,16 +171,21 @@ function prepareWrite(
   const endsAt =
     input.endsAt === undefined ? undefined : new Date(input.endsAt);
 
+  const media = prepareMedia(input);
+
   if (!options.partial) {
     const gaps = bannerGaps({
       partnerName: partnerName ?? '',
       title: title ?? '',
       placement: input.placement,
-      imageUrl: input.imageUrl,
+      imageUrl: input.imageUrls === undefined ? input.imageUrl : undefined,
       targetUrl: input.targetUrl,
       startsAt: startsAt ?? new Date(Number.NaN),
       endsAt: endsAt ?? new Date(Number.NaN),
-    });
+    })
+      // Đã gửi `imageUrls` thì `prepareMedia` kiểm bộ ảnh — không báo thêm lỗi `imageUrl`.
+      .filter((gap) => input.imageUrls === undefined || gap !== ImageUrlGap)
+      .concat(media.gaps);
     if (gaps.length > 0) throw new ValidationFailedException(gaps);
   } else {
     // Lượt sửa: kiểm TỪNG trường được gửi, bằng đúng những phép kiểm của `bannerGaps`.
@@ -159,15 +218,16 @@ function prepareWrite(
     )
       gaps.push('endsAt phải sau startsAt');
 
+    gaps.push(...media.gaps);
     if (gaps.length > 0) throw new ValidationFailedException(gaps);
   }
 
+  Object.assign(changes, media.changes);
   if (partnerName !== undefined) changes.partnerName = partnerName;
   if (input.partnerContact !== undefined)
     // `null` là "xoá liên hệ" — trường duy nhất của banner được xoá.
     changes.partnerContact = input.partnerContact?.trim() || null;
   if (title !== undefined) changes.title = title;
-  if (input.imageUrl !== undefined) changes.imageUrl = input.imageUrl;
   if (input.targetUrl !== undefined) changes.targetUrl = input.targetUrl;
   if (input.placement !== undefined)
     changes.placement = input.placement as BannerPlacement;
@@ -270,6 +330,8 @@ export class CreateSponsorBannerUseCase implements ICreateSponsorBannerUseCase {
       displayType,
       displayOrder: prepared.displayOrder ?? 1,
       partnerContact: prepared.partnerContact ?? null,
+      secondaryImageUrl: prepared.secondaryImageUrl ?? null,
+      videoUrl: prepared.videoUrl ?? null,
       createdBy: command.actorUserId,
       sourceType: sourceType as 'ADMIN' | 'SPONSORED',
       sourceId: input.campaignId ?? null,
@@ -303,6 +365,15 @@ export class UpdateSponsorBannerUseCase implements IUpdateSponsorBannerUseCase {
     // hàng `CAMPAIGN` khoá vài trường.
     const current = await this.repository.findByGlobalId(command.bannerId);
     if (!current) throw new SponsorBannerNotFoundException();
+
+    if (
+      secondaryImageAfterLegacyEdit({
+        newImageUrl: changes.imageUrl,
+        newSecondaryImageUrl: changes.secondaryImageUrl,
+        currentSecondaryImageUrl: current.secondaryImageUrl,
+      }) === null
+    )
+      changes.secondaryImageUrl = null;
 
     if (current.sourceType === 'CAMPAIGN') {
       // Khoá là chặn ĐỔI, không chặn GỬI LẠI: form sửa gửi cả khối đọc về, nên giá trị

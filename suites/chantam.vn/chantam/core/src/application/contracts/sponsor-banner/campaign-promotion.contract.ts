@@ -14,8 +14,15 @@ import { IUseCase } from '@chantam/service.common-lib';
  */
 export interface ICampaignPromotionInput {
   readonly title: string;
-  /** Key từ `POST /charity-campaigns/media/upload` — phải là ảnh của chính người gửi. */
-  readonly imageKey: string;
+  /**
+   * Key từ `POST /charity-campaigns/media/upload` — phải là ảnh của chính người gửi. Đường
+   * cũ cho ảnh 1; app mới gửi `imageKeys`. Gửi cả hai thì `imageKey` phải trùng `imageKeys[0]`.
+   */
+  readonly imageKey?: string;
+  /** 1–2 key ảnh theo thứ tự hiển thị (15/12). Sửa: gửi là thay cả bộ ảnh. */
+  readonly imageKeys?: readonly string[];
+  /** Key video (15/12). Sửa: `null` = gỡ video, bỏ trống = giữ nguyên. */
+  readonly videoKey?: string | null;
   readonly placement: string;
   readonly displayType: string;
   readonly displayOrder?: number;
@@ -35,7 +42,12 @@ export interface IUpdateCampaignPromotionBodyDto {
 export interface ICampaignPromotionDto {
   readonly globalId: string;
   readonly title: string;
+  /** Ảnh 1 — giữ cho app cũ. */
   readonly imageUrl: string;
+  /** 1–2 ảnh theo thứ tự hiển thị (15/12). */
+  readonly imageUrls: string[];
+  /** Video (15/12), `null` khi không có. */
+  readonly videoUrl: string | null;
   readonly targetUrl: string;
   readonly placement: BannerPlacement;
   readonly displayType: BannerDisplayType;
