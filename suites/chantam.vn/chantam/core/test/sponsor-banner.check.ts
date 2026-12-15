@@ -654,6 +654,11 @@ async function main(): Promise<void> {
       'ForbiddenException',
     );
     await runCampaignPromotionChecks(dataSource, repository, createUseCase);
+    await runMultiMediaChecks(dataSource, {
+      createUseCase,
+      updateUseCase,
+      serveUseCase,
+    });
   } finally {
     for (const source of opened.reverse())
       if (source.isInitialized) await source.destroy();
@@ -713,6 +718,8 @@ async function runCampaignPromotionChecks(
     partnerName: 'Áo ấm ao-am-vung-cao',
     title: 'Chung tay áo ấm vùng cao',
     imageUrl: 'https://cdn.chantam.vn/promo.jpg',
+    secondaryImageUrl: null,
+    videoUrl: null,
     targetUrl: `chantam://campaign/${campaignId}`,
     placement: 'HOME_INLINE' as const,
     displayType: 'BANNER' as const,
@@ -1092,6 +1099,119 @@ async function runCampaignPromotionChecks(
       ),
     'CHK_sponsor_banners_source_id',
   );
+}
+
+/**
+ * Nhiều ảnh + video (15/12): hai cột mới đi trọn vòng qua use case THẬT — INSERT, `UPDATE`
+ * dựng động, `RETURNING` và `findServing` — và CHECK https chặn SQL tay.
+ */
+async function runMultiMediaChecks(
+  dataSource: DataSource,
+  useCases: {
+    createUseCase: CreateSponsorBannerUseCase;
+    updateUseCase: UpdateSponsorBannerUseCase;
+    serveUseCase: ServeSponsorBannersUseCase;
+  },
+): Promise<void> {
+  console.log('\n11. Banner nhiều ảnh + video (15/12)');
+  const A = 'https://cdn.chantam.vn/banners/media-a.jpg';
+  const B = 'https://cdn.chantam.vn/banners/media-b.jpg';
+  const V = 'https://cdn.chantam.vn/campaign-media/media-v.mp4';
+
+  const created = await useCases.createUseCase.handle({
+    ...bannerInput({
+      imageUrl: undefined,
+      imageUrls: [A, B],
+      videoUrl: V,
+      placement: 'MERIT_PAGE',
+    }),
+    actorUserId: AdminId,
+  } as never);
+  check(
+    'tạo 2 ảnh + video -> imageUrl = ảnh 1, imageUrls đủ 2, có video',
+    created.imageUrl === A &&
+      JSON.stringify(created.imageUrls) === JSON.stringify([A, B]) &&
+      created.videoUrl === V,
+    JSON.stringify([created.imageUrls, created.videoUrl]),
+  );
+
+  const served = await useCases.serveUseCase.handle({
+    placement: 'MERIT_PAGE',
+    limit: 10,
+  });
+  const servedOne = served.banners.find(
+    (item) => item.globalId === created.globalId,
+  );
+  check(
+    'findServing trả imageUrls và videoUrl cho app',
+    servedOne !== undefined &&
+      servedOne.imageUrls.length === 2 &&
+      servedOne.videoUrl === V,
+    JSON.stringify(servedOne && [servedOne.imageUrls, servedOne.videoUrl]),
+  );
+
+  const legacy = await useCases.createUseCase.handle({
+    ...bannerInput({ imageUrl: A }),
+    actorUserId: AdminId,
+  } as never);
+  check(
+    'tạo kiểu cũ chỉ imageUrl -> imageUrls một ảnh, videoUrl null',
+    JSON.stringify(legacy.imageUrls) === JSON.stringify([A]) &&
+      legacy.secondaryImageUrl === null &&
+      legacy.videoUrl === null,
+  );
+
+  const trimmed = await useCases.updateUseCase.handle({
+    actorUserId: AdminId,
+    bannerId: created.globalId,
+    imageUrls: [B],
+    videoUrl: null,
+  } as never);
+  check(
+    'sửa imageUrls 1 ảnh + videoUrl null -> gỡ ảnh 2 và video',
+    trimmed.imageUrl === B &&
+      trimmed.secondaryImageUrl === null &&
+      trimmed.videoUrl === null &&
+      trimmed.imageUrls.length === 1,
+    JSON.stringify([trimmed.imageUrls, trimmed.videoUrl]),
+  );
+
+  const regrown = await useCases.updateUseCase.handle({
+    actorUserId: AdminId,
+    bannerId: created.globalId,
+    imageUrls: [B, A],
+    videoUrl: V,
+  } as never);
+  const legacyEdit = await useCases.updateUseCase.handle({
+    actorUserId: AdminId,
+    bannerId: created.globalId,
+    imageUrl: 'https://cdn.chantam.vn/banners/media-c.jpg',
+  } as never);
+  check(
+    'sửa kiểu cũ chỉ imageUrl -> đổi ảnh 1, giữ ảnh 2 và video',
+    regrown.imageUrls.length === 2 &&
+      legacyEdit.imageUrl === 'https://cdn.chantam.vn/banners/media-c.jpg' &&
+      legacyEdit.secondaryImageUrl === A &&
+      legacyEdit.videoUrl === V,
+    JSON.stringify([legacyEdit.imageUrls, legacyEdit.videoUrl]),
+  );
+
+  for (const [column, constraint] of [
+    ['secondary_image_url', 'CHK_sponsor_banners_secondary_image_url'],
+    ['video_url', 'CHK_sponsor_banners_video_url'],
+  ])
+    await expectReject(
+      `CHECK: ${column} qua http bị chặn`,
+      () =>
+        dataSource.query(
+          `INSERT INTO sponsor_banners
+             (partner_name, title, image_url, target_url, placement, starts_at, ends_at,
+              ${column})
+           VALUES ('Đối tác', 'Thử', 'https://cdn.chantam.vn/a.jpg', 'https://a.vn',
+                   'HOME_HERO', now(), now() + interval '1 day', 'http://cdn.chantam.vn/x')`,
+        ),
+      constraint,
+    );
 }
 
 void main().catch((error: unknown) => {

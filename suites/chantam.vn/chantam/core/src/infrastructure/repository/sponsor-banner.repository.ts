@@ -17,6 +17,7 @@ import {
   BannerPlacement,
   BannerSourceType,
   bannerClickThroughRate,
+  bannerImageUrlsOf,
 } from '@chantam.vn/chantam.core-lib/models';
 import { Injectable } from '@nestjs/common';
 import { InjectEntityManager } from '@nestjs/typeorm';
@@ -33,6 +34,8 @@ interface IRow {
   partner_contact: string | null;
   title: string;
   image_url: string;
+  secondary_image_url: string | null;
+  video_url: string | null;
   target_url: string;
   placement: string;
   display_order: string | number;
@@ -66,6 +69,8 @@ const ColumnNames = [
   'partner_contact',
   'title',
   'image_url',
+  'secondary_image_url',
+  'video_url',
   'target_url',
   'placement',
   'display_order',
@@ -144,6 +149,12 @@ function toBanner(row: IRow): ISponsorBanner {
     partnerContact: row.partner_contact,
     title: row.title,
     imageUrl: row.image_url,
+    secondaryImageUrl: row.secondary_image_url,
+    imageUrls: bannerImageUrlsOf({
+      imageUrl: row.image_url,
+      secondaryImageUrl: row.secondary_image_url,
+    }),
+    videoUrl: row.video_url,
     targetUrl: row.target_url,
     placement: row.placement as BannerPlacement,
     displayOrder: Number(row.display_order),
@@ -188,6 +199,8 @@ const UpdatableColumns: Readonly<
   partnerContact: 'partner_contact',
   title: 'title',
   imageUrl: 'image_url',
+  secondaryImageUrl: 'secondary_image_url',
+  videoUrl: 'video_url',
   targetUrl: 'target_url',
   placement: 'placement',
   displayType: 'display_type',
@@ -231,9 +244,11 @@ export class SponsorBannerRepository implements ISponsorBannerRepository {
       `INSERT INTO sponsor_banners
          (partner_name, partner_contact, title, image_url, target_url, placement,
           display_order, starts_at, ends_at, created_by, approval_status, approved_by,
-          approved_at, source_type, display_type, source_id)
+          approved_at, source_type, display_type, source_id, secondary_image_url,
+          video_url)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
-               CASE WHEN $13 = 'PENDING_APPROVAL' THEN NULL ELSE now() END, $14, $15, $16)
+               CASE WHEN $13 = 'PENDING_APPROVAL' THEN NULL ELSE now() END, $14, $15, $16,
+               $17, $18)
        RETURNING ${Columns}`,
       [
         params.partnerName,
@@ -255,6 +270,8 @@ export class SponsorBannerRepository implements ISponsorBannerRepository {
         params.sourceType,
         params.displayType,
         params.sourceId ?? null,
+        params.secondaryImageUrl ?? null,
+        params.videoUrl ?? null,
       ],
     );
     return toBanner(row);
@@ -485,9 +502,9 @@ export class SponsorBannerRepository implements ISponsorBannerRepository {
         `INSERT INTO sponsor_banners
            (source_type, source_id, requested_by, created_by, partner_name, title,
             image_url, target_url, placement, display_type, display_order, starts_at,
-            ends_at, approval_status)
+            ends_at, approval_status, secondary_image_url, video_url)
          VALUES ('CAMPAIGN', $1, $2, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
-                 'PENDING_APPROVAL')
+                 'PENDING_APPROVAL', $12, $13)
          RETURNING ${Columns}`,
         [
           params.campaignId,
@@ -501,6 +518,8 @@ export class SponsorBannerRepository implements ISponsorBannerRepository {
           params.displayOrder,
           params.startsAt,
           params.endsAt,
+          params.secondaryImageUrl,
+          params.videoUrl,
         ],
       );
       return { kind: 'CREATED', banner: toBanner(row) };

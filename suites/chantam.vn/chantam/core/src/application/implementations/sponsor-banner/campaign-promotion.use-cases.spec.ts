@@ -30,6 +30,9 @@ function promotionRow(overrides: Partial<ISponsorBanner> = {}): ISponsorBanner {
     partnerContact: null,
     title: 'Chung tay áo ấm',
     imageUrl: 'https://cdn.chantam.vn/promo.jpg',
+    secondaryImageUrl: null,
+    imageUrls: ['https://cdn.chantam.vn/promo.jpg'],
+    videoUrl: null,
     targetUrl: `chantam://campaign/${CampaignId}`,
     placement: 'HOME_INLINE',
     displayOrder: 1,
@@ -372,5 +375,128 @@ describe('ListCampaignPromotionsUseCase', () => {
       approvalNote: 'Ảnh mờ',
     });
     expect(result.promotions[0]).not.toHaveProperty('clickCount');
+  });
+});
+
+describe('Đề xuất nhiều ảnh + video (15/12)', () => {
+  const Cdn = 'https://cdn.chantam.vn/';
+
+  /** Storage trả URL theo key; key có đuôi .mp4 là VIDEO. */
+  function mediaDeps() {
+    const deps = makeDeps();
+    deps.storage.confirmCampaignMediaUpload.mockImplementation((async (
+      _user: string,
+      key: string,
+    ) => ({
+      mediaType: key.endsWith('.mp4') ? 'VIDEO' : 'IMAGE',
+      publicUrl: `${Cdn}${key}`,
+    })) as never);
+    return deps;
+  }
+  const updateCommand = (promotion: Record<string, unknown>) => ({
+    actorUserId: OwnerId,
+    campaignId: CampaignId,
+    promotionId: 'promo-1',
+    promotion: promotion as never,
+  });
+
+  it('tạo với 2 ảnh + video: xác minh từng key, ảnh 2 và video vào cột riêng', async () => {
+    const deps = mediaDeps();
+    const result = await create(deps).handle(
+      createCommand({
+        imageKey: undefined,
+        imageKeys: ['users/owner-1/a.jpg', 'users/owner-1/b.jpg'],
+        videoKey: 'users/owner-1/v.mp4',
+      }),
+    );
+    expect(deps.storage.confirmCampaignMediaUpload).toHaveBeenCalledTimes(3);
+    expect(deps.banners.createCampaignPromotion).toHaveBeenCalledWith(
+      expect.objectContaining({
+        imageUrl: `${Cdn}users/owner-1/a.jpg`,
+        secondaryImageUrl: `${Cdn}users/owner-1/b.jpg`,
+        videoUrl: `${Cdn}users/owner-1/v.mp4`,
+      }),
+    );
+    expect(result.promotion).toHaveProperty('imageUrls');
+    expect(result.promotion).toHaveProperty('videoUrl');
+  });
+
+  it('tạo kiểu cũ chỉ imageKey: không ảnh 2, không video', async () => {
+    const deps = mediaDeps();
+    await create(deps).handle(createCommand());
+    expect(deps.banners.createCampaignPromotion).toHaveBeenCalledWith(
+      expect.objectContaining({ secondaryImageUrl: null, videoUrl: null }),
+    );
+  });
+
+  it('không ảnh nào / 3 ảnh / key trùng -> 400, không đụng storage', async () => {
+    for (const media of [
+      { imageKey: undefined },
+      { imageKey: undefined, imageKeys: [] },
+      { imageKey: undefined, imageKeys: ['a.jpg', 'b.jpg', 'c.jpg'] },
+      { imageKey: undefined, imageKeys: ['a.jpg', 'a.jpg'] },
+      { imageKey: 'b.jpg', imageKeys: ['a.jpg'] },
+    ]) {
+      const deps = mediaDeps();
+      await expect(
+        create(deps).handle(createCommand(media)),
+      ).rejects.toBeInstanceOf(ValidationFailedException);
+      expect(deps.storage.confirmCampaignMediaUpload).not.toHaveBeenCalled();
+    }
+  });
+
+  it('videoKey trỏ vào ảnh -> 400; imageKeys trỏ vào video -> 400', async () => {
+    await expect(
+      create(mediaDeps()).handle(createCommand({ videoKey: 'x.jpg' })),
+    ).rejects.toBeInstanceOf(ValidationFailedException);
+    await expect(
+      create(mediaDeps()).handle(
+        createCommand({ imageKey: undefined, imageKeys: ['x.mp4'] }),
+      ),
+    ).rejects.toBeInstanceOf(ValidationFailedException);
+  });
+
+  it('sửa imageKeys 1 ảnh -> gỡ ảnh 2', async () => {
+    const deps = mediaDeps();
+    await update(deps).handle(updateCommand({ imageKeys: ['a.jpg'] }));
+    expect(deps.banners.updateCampaignPromotion).toHaveBeenCalledWith(
+      expect.objectContaining({
+        changes: { imageUrl: `${Cdn}a.jpg`, secondaryImageUrl: null },
+      }),
+    );
+  });
+
+  it('sửa kiểu cũ: imageKey trùng ảnh 2 đang lưu -> gỡ ảnh 2', async () => {
+    const deps = mediaDeps();
+    deps.banners.findCampaignPromotion.mockResolvedValue(
+      promotionRow({
+        imageUrl: `${Cdn}a.jpg`,
+        secondaryImageUrl: `${Cdn}b.jpg`,
+        imageUrls: [`${Cdn}a.jpg`, `${Cdn}b.jpg`],
+      }),
+    );
+    await update(deps).handle(updateCommand({ imageKey: 'b.jpg' }));
+    expect(deps.banners.updateCampaignPromotion).toHaveBeenCalledWith(
+      expect.objectContaining({
+        changes: { imageUrl: `${Cdn}b.jpg`, secondaryImageUrl: null },
+      }),
+    );
+  });
+
+  it('sửa videoKey null -> gỡ video, không gọi storage', async () => {
+    const deps = mediaDeps();
+    await update(deps).handle(updateCommand({ videoKey: null }));
+    expect(deps.storage.confirmCampaignMediaUpload).not.toHaveBeenCalled();
+    expect(deps.banners.updateCampaignPromotion).toHaveBeenCalledWith(
+      expect.objectContaining({ changes: { videoUrl: null } }),
+    );
+  });
+
+  it('sửa videoKey mới -> xác minh là VIDEO', async () => {
+    const deps = mediaDeps();
+    await update(deps).handle(updateCommand({ videoKey: 'v.mp4' }));
+    expect(deps.banners.updateCampaignPromotion).toHaveBeenCalledWith(
+      expect.objectContaining({ changes: { videoUrl: `${Cdn}v.mp4` } }),
+    );
   });
 });
