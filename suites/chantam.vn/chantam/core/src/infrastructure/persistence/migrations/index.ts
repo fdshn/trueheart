@@ -169,3 +169,4 @@ export * from './1804900000000-UserDataConsent';
 export * from './1805000000000-AdminBannerCampaignLink';
 export * from './1805100000000-PostViews';
 export * from './1805200000000-AddManualSelectionMode';
+export * from './1805300000000-BannerMultiMedia';

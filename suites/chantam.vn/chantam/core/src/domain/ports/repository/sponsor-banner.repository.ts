@@ -17,7 +17,14 @@ export interface ISponsorBanner {
   readonly partnerName: string;
   readonly partnerContact: string | null;
   readonly title: string;
+  /** Ảnh 1 — luôn có. App cũ chỉ đọc trường này. */
   readonly imageUrl: string;
+  /** Ảnh 2 (15/12), `null` khi banner chỉ có một ảnh. */
+  readonly secondaryImageUrl: string | null;
+  /** Ảnh theo thứ tự hiển thị: `[imageUrl]` hoặc `[imageUrl, secondaryImageUrl]`. */
+  readonly imageUrls: string[];
+  /** Video (15/12), `null` khi không có. */
+  readonly videoUrl: string | null;
   readonly targetUrl: string;
   readonly placement: BannerPlacement;
   readonly displayOrder: number;
@@ -49,6 +56,10 @@ export interface IWriteSponsorBannerParams {
   readonly partnerContact: string | null;
   readonly title: string;
   readonly imageUrl: string;
+  /** Ảnh 2; bỏ trống = giữ nguyên khi sửa, `null` khi tạo. */
+  readonly secondaryImageUrl?: string | null;
+  /** Video; bỏ trống = giữ nguyên khi sửa, `null` khi tạo. */
+  readonly videoUrl?: string | null;
   readonly targetUrl: string;
   readonly placement: BannerPlacement;
   readonly displayType: BannerDisplayType;
@@ -99,6 +110,8 @@ export type ICampaignPromotionChanges = Partial<
     IWriteSponsorBannerParams,
     | 'title'
     | 'imageUrl'
+    | 'secondaryImageUrl'
+    | 'videoUrl'
     | 'placement'
     | 'displayType'
     | 'displayOrder'
@@ -113,6 +126,8 @@ export interface ICreateCampaignPromotionParams {
   readonly partnerName: string;
   readonly title: string;
   readonly imageUrl: string;
+  readonly secondaryImageUrl: string | null;
+  readonly videoUrl: string | null;
   readonly targetUrl: string;
   readonly placement: BannerPlacement;
   readonly displayType: BannerDisplayType;

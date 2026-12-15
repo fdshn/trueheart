@@ -202,6 +202,73 @@ export function bannerGaps(input: {
   return gaps;
 }
 
+// ── Nhiều ảnh + video (15/12) ────────────────────────────────────────────────
+
+/**
+ * App hiển thị banner với tối đa 2 ảnh + 1 video, tối thiểu 1 ảnh.
+ *
+ * Ảnh 1 vẫn nằm ở `image_url` (NOT NULL) để app cũ chỉ đọc `imageUrl` vẫn chạy; ảnh 2 và
+ * video là cột riêng, có thể trống. Không dùng mảng trong DB: chỉ có đúng hai chỗ, và
+ * `CHECK ... LIKE 'https://%'` trên từng cột đơn giản hơn kiểm từng phần tử mảng.
+ */
+export const MaxBannerImages = 2;
+
+/** Những chỗ khiến bộ ảnh/video của banner không dùng được. */
+export function bannerMediaGaps(input: {
+  readonly imageUrls: unknown;
+  readonly videoUrl?: unknown;
+}): string[] {
+  const gaps: string[] = [];
+  const images = input.imageUrls;
+  if (
+    !Array.isArray(images) ||
+    images.length < 1 ||
+    images.length > MaxBannerImages
+  ) {
+    gaps.push(`imageUrls phải có từ 1 đến ${MaxBannerImages} ảnh`);
+  } else {
+    images.forEach((url, i) => {
+      if (!isBannerImageUrl(url))
+        gaps.push(`imageUrls[${i}] phải là một đường dẫn https`);
+    });
+    if (new Set(images).size !== images.length)
+      gaps.push('imageUrls không được trùng nhau');
+  }
+  if (
+    input.videoUrl !== undefined &&
+    input.videoUrl !== null &&
+    !isBannerImageUrl(input.videoUrl)
+  )
+    gaps.push('videoUrl phải là một đường dẫn https');
+  return gaps;
+}
+
+/**
+ * Lượt sửa kiểu cũ chỉ đổi ảnh 1 (`imageUrl`/`imageKey` lẻ). Nếu ảnh 1 mới trùng ảnh 2 đang lưu
+ * thì gỡ ảnh 2 — không để banner thành `[B, B]`. Trả `undefined` khi không cần đụng ảnh 2.
+ */
+export function secondaryImageAfterLegacyEdit(input: {
+  readonly newImageUrl: string | undefined;
+  readonly newSecondaryImageUrl: string | null | undefined;
+  readonly currentSecondaryImageUrl: string | null;
+}): null | undefined {
+  return input.newImageUrl !== undefined &&
+    input.newSecondaryImageUrl === undefined &&
+    input.newImageUrl === input.currentSecondaryImageUrl
+    ? null
+    : undefined;
+}
+
+/** Danh sách ảnh theo thứ tự hiển thị, từ hai cột `image_url` + `secondary_image_url`. */
+export function bannerImageUrlsOf(input: {
+  readonly imageUrl: string;
+  readonly secondaryImageUrl: string | null;
+}): string[] {
+  return input.secondaryImageUrl === null
+    ? [input.imageUrl]
+    : [input.imageUrl, input.secondaryImageUrl];
+}
+
 // ── Đề xuất chiến dịch lên trang chủ (15/11) ─────────────────────────────────
 
 /**

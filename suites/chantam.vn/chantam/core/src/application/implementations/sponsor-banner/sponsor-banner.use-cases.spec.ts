@@ -41,6 +41,9 @@ function banner(overrides: Partial<ISponsorBanner> = {}): ISponsorBanner {
     partnerContact: 'lienhe@anlac.vn',
     title: 'Mùa Vu Lan An Lạc',
     imageUrl: 'https://cdn.chantam.vn/banners/vu-lan.jpg',
+    secondaryImageUrl: null,
+    imageUrls: ['https://cdn.chantam.vn/banners/vu-lan.jpg'],
+    videoUrl: null,
     targetUrl: 'https://anlac.vn/vu-lan',
     placement: 'HOME_HERO',
     displayOrder: 1,
@@ -853,6 +856,7 @@ describe('ServeSponsorBannersUseCase', () => {
       'endsAt',
       'globalId',
       'imageUrl',
+      'imageUrls',
       'partnerName',
       'placement',
       'sourceId',
@@ -860,6 +864,7 @@ describe('ServeSponsorBannersUseCase', () => {
       'startsAt',
       'targetUrl',
       'title',
+      'videoUrl',
     ]);
   });
 
@@ -940,5 +945,201 @@ describe('RecordBannerClickUseCase', () => {
       new RecordBannerClickUseCase(repository).handle({ bannerId: 'khong-co' }),
     ).rejects.toThrow(SponsorBannerNotFoundException);
     expect(repository.recordClick).not.toHaveBeenCalled();
+  });
+});
+
+describe('Banner nhiều ảnh + video (15/12)', () => {
+  const A = 'https://cdn.chantam.vn/banners/a.jpg';
+  const B = 'https://cdn.chantam.vn/banners/b.jpg';
+  const V = 'https://cdn.chantam.vn/banners/v.mp4';
+
+  function create(repository = makeRepository()) {
+    return new CreateSponsorBannerUseCase(
+      repository,
+      makeAdmin(true),
+      makeCampaigns(),
+    );
+  }
+  function update(repository = makeRepository()) {
+    repository.update.mockResolvedValue(banner());
+    return new UpdateSponsorBannerUseCase(
+      repository,
+      makeAdmin(true),
+      makeCampaigns(),
+    );
+  }
+
+  it('tạo với 2 ảnh + video: ảnh 1 vào imageUrl, ảnh 2 và video vào cột riêng', async () => {
+    const repository = makeRepository();
+    await create(repository).handle({
+      ...writeInput({ imageUrl: undefined, imageUrls: [A, B], videoUrl: V }),
+      actorUserId: ActorId,
+    });
+    expect(repository.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        imageUrl: A,
+        secondaryImageUrl: B,
+        videoUrl: V,
+      }),
+    );
+  });
+
+  it('tạo kiểu cũ chỉ gửi imageUrl: không ảnh 2, không video', async () => {
+    const repository = makeRepository();
+    await create(repository).handle({
+      ...writeInput({ imageUrl: A }),
+      actorUserId: ActorId,
+    });
+    expect(repository.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        imageUrl: A,
+        secondaryImageUrl: null,
+        videoUrl: null,
+      }),
+    );
+  });
+
+  it('tạo không có ảnh nào -> 400', async () => {
+    const repository = makeRepository();
+    await expect(
+      create(repository).handle({
+        ...writeInput({ imageUrl: undefined, imageUrls: [] }),
+        actorUserId: ActorId,
+      }),
+    ).rejects.toBeInstanceOf(ValidationFailedException);
+    expect(repository.create).not.toHaveBeenCalled();
+  });
+
+  it('3 ảnh, ảnh trùng, video http -> 400', async () => {
+    for (const media of [
+      { imageUrls: [A, B, 'https://cdn.chantam.vn/c.jpg'] },
+      { imageUrls: [A, A] },
+      { imageUrls: [A], videoUrl: 'http://cdn.chantam.vn/v.mp4' },
+    ]) {
+      await expect(
+        create().handle({
+          ...writeInput({ imageUrl: undefined, ...media }),
+          actorUserId: ActorId,
+        }),
+      ).rejects.toBeInstanceOf(ValidationFailedException);
+    }
+  });
+
+  it('gửi cả imageUrl lẫn imageUrls mà ảnh 1 khác nhau -> 400', async () => {
+    await expect(
+      create().handle({
+        ...writeInput({ imageUrl: B, imageUrls: [A] }),
+        actorUserId: ActorId,
+      }),
+    ).rejects.toBeInstanceOf(ValidationFailedException);
+  });
+
+  it('gửi cả imageUrl lẫn imageUrls khớp nhau thì nhận', async () => {
+    const repository = makeRepository();
+    await create(repository).handle({
+      ...writeInput({ imageUrl: A, imageUrls: [A, B] }),
+      actorUserId: ActorId,
+    });
+    expect(repository.create).toHaveBeenCalledWith(
+      expect.objectContaining({ imageUrl: A, secondaryImageUrl: B }),
+    );
+  });
+
+  it('sửa imageUrls 1 ảnh -> xoá ảnh 2', async () => {
+    const repository = makeRepository();
+    await update(repository).handle({
+      actorUserId: ActorId,
+      bannerId: 'banner-1',
+      imageUrls: [A],
+    });
+    expect(repository.update).toHaveBeenCalledWith({
+      bannerId: 'banner-1',
+      changes: { imageUrl: A, secondaryImageUrl: null },
+    });
+  });
+
+  it('sửa videoUrl null -> xoá video; không gửi ảnh thì không đụng ảnh', async () => {
+    const repository = makeRepository();
+    await update(repository).handle({
+      actorUserId: ActorId,
+      bannerId: 'banner-1',
+      videoUrl: null,
+    });
+    expect(repository.update).toHaveBeenCalledWith({
+      bannerId: 'banner-1',
+      changes: { videoUrl: null },
+    });
+  });
+
+  it('sửa kiểu cũ chỉ gửi imageUrl -> chỉ đổi ảnh 1, giữ ảnh 2', async () => {
+    const repository = makeRepository();
+    await update(repository).handle({
+      actorUserId: ActorId,
+      bannerId: 'banner-1',
+      imageUrl: A,
+    });
+    expect(repository.update).toHaveBeenCalledWith({
+      bannerId: 'banner-1',
+      changes: { imageUrl: A },
+    });
+  });
+
+  it('sửa kiểu cũ: imageUrl trùng ảnh 2 đang lưu -> gỡ ảnh 2, không thành [B, B]', async () => {
+    const repository = makeRepository();
+    repository.findByGlobalId.mockResolvedValue(
+      banner({ imageUrl: A, secondaryImageUrl: B, imageUrls: [A, B] }),
+    );
+    await update(repository).handle({
+      actorUserId: ActorId,
+      bannerId: 'banner-1',
+      imageUrl: B,
+    });
+    expect(repository.update).toHaveBeenCalledWith({
+      bannerId: 'banner-1',
+      changes: { imageUrl: B, secondaryImageUrl: null },
+    });
+  });
+
+  it('sửa kiểu cũ: imageUrl http -> 400, không để CHECK database ném 500', async () => {
+    const repository = makeRepository();
+    await expect(
+      update(repository).handle({
+        actorUserId: ActorId,
+        bannerId: 'banner-1',
+        imageUrl: 'http://cdn.chantam.vn/a.jpg',
+      }),
+    ).rejects.toBeInstanceOf(ValidationFailedException);
+    expect(repository.update).not.toHaveBeenCalled();
+  });
+
+  it('sửa imageUrls rỗng -> 400', async () => {
+    await expect(
+      update().handle({
+        actorUserId: ActorId,
+        bannerId: 'banner-1',
+        imageUrls: [],
+      }),
+    ).rejects.toBeInstanceOf(ValidationFailedException);
+  });
+
+  it('bản công khai trả imageUrls và videoUrl', async () => {
+    const repository = makeRepository();
+    repository.findServing.mockResolvedValue([
+      banner({
+        imageUrl: A,
+        secondaryImageUrl: B,
+        imageUrls: [A, B],
+        videoUrl: V,
+      }),
+    ]);
+    const result = await new ServeSponsorBannersUseCase(repository).handle({
+      placement: 'HOME_HERO',
+      limit: 5,
+    });
+    expect(result.banners[0]).toMatchObject({
+      imageUrl: A,
+      imageUrls: [A, B],
+      videoUrl: V,
+    });
   });
 });

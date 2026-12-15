@@ -249,3 +249,97 @@ describe('đề xuất chiến dịch lên trang chủ (15/11)', () => {
     expect(state(base)).toBe('RUNNING');
   });
 });
+
+describe('nhiều ảnh + video (15/12)', () => {
+  const A = 'https://cdn.chantam.vn/a.jpg';
+  const B = 'https://cdn.chantam.vn/b.jpg';
+  const V = 'https://cdn.chantam.vn/v.mp4';
+
+  it('tối đa 2 ảnh', () => {
+    expect(banner.MaxBannerImages).toBe(2);
+  });
+
+  it('1 ảnh hoặc 2 ảnh, có hoặc không có video đều hợp lệ', () => {
+    expect(banner.bannerMediaGaps({ imageUrls: [A] })).toEqual([]);
+    expect(banner.bannerMediaGaps({ imageUrls: [A, B], videoUrl: V })).toEqual(
+      [],
+    );
+    expect(banner.bannerMediaGaps({ imageUrls: [A], videoUrl: null })).toEqual(
+      [],
+    );
+  });
+
+  it('không ảnh nào hoặc quá 2 ảnh bị bắt', () => {
+    expect(banner.bannerMediaGaps({ imageUrls: [] })).toContain(
+      'imageUrls phải có từ 1 đến 2 ảnh',
+    );
+    expect(
+      banner.bannerMediaGaps({
+        imageUrls: [A, B, 'https://cdn.chantam.vn/c.jpg'],
+      }),
+    ).toContain('imageUrls phải có từ 1 đến 2 ảnh');
+    expect(banner.bannerMediaGaps({ imageUrls: 'x' })).toContain(
+      'imageUrls phải có từ 1 đến 2 ảnh',
+    );
+  });
+
+  it('ảnh không https hoặc trùng nhau bị bắt', () => {
+    expect(
+      banner.bannerMediaGaps({ imageUrls: [A, 'http://cdn.chantam.vn/b.jpg'] }),
+    ).toContain('imageUrls[1] phải là một đường dẫn https');
+    expect(banner.bannerMediaGaps({ imageUrls: [A, A] })).toContain(
+      'imageUrls không được trùng nhau',
+    );
+  });
+
+  it('video không https bị bắt', () => {
+    expect(
+      banner.bannerMediaGaps({
+        imageUrls: [A],
+        videoUrl: 'http://cdn.chantam.vn/v.mp4',
+      }),
+    ).toContain('videoUrl phải là một đường dẫn https');
+    expect(banner.bannerMediaGaps({ imageUrls: [A], videoUrl: 42 })).toContain(
+      'videoUrl phải là một đường dẫn https',
+    );
+  });
+
+  it('bannerImageUrlsOf ghép ảnh 1 + ảnh 2, bỏ ảnh 2 khi trống', () => {
+    expect(
+      banner.bannerImageUrlsOf({ imageUrl: A, secondaryImageUrl: B }),
+    ).toEqual([A, B]);
+    expect(
+      banner.bannerImageUrlsOf({ imageUrl: A, secondaryImageUrl: null }),
+    ).toEqual([A]);
+  });
+});
+
+describe('secondaryImageAfterLegacyEdit', () => {
+  const A = 'https://cdn.chantam.vn/a.jpg';
+  const B = 'https://cdn.chantam.vn/b.jpg';
+  it('ảnh 1 mới trùng ảnh 2 đang lưu -> gỡ ảnh 2', () => {
+    expect(
+      banner.secondaryImageAfterLegacyEdit({
+        newImageUrl: B,
+        newSecondaryImageUrl: undefined,
+        currentSecondaryImageUrl: B,
+      }),
+    ).toBeNull();
+  });
+  it('không trùng, hoặc đã gửi cả bộ ảnh -> không đụng', () => {
+    expect(
+      banner.secondaryImageAfterLegacyEdit({
+        newImageUrl: A,
+        newSecondaryImageUrl: undefined,
+        currentSecondaryImageUrl: B,
+      }),
+    ).toBeUndefined();
+    expect(
+      banner.secondaryImageAfterLegacyEdit({
+        newImageUrl: B,
+        newSecondaryImageUrl: A,
+        currentSecondaryImageUrl: B,
+      }),
+    ).toBeUndefined();
+  });
+});

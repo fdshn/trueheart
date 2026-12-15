@@ -9,11 +9,15 @@ import {
   BannerDisplayTypes,
   BannerPlacements,
   CampaignPromotionServingState,
+  MaxBannerImages,
   MaxBannerTitleLength,
 } from '@chantam.vn/chantam.core-lib/models';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsDefined,
   IsIn,
   IsInt,
@@ -43,15 +47,45 @@ export class CampaignPromotionInputDto implements ICampaignPromotionInput {
   @Length(1, MaxBannerTitleLength)
   title: string;
 
-  @ApiProperty({
+  @ApiPropertyOptional({
     example: 'users/9f1c.../campaign-media/promo.jpg',
     description:
       'Key từ `POST /charity-campaigns/media/upload` (PUT xong mới gửi). Phải là ẢNH của chính ' +
-      'người gửi; server tự dựng URL — không nhận URL dán tay.',
+      'người gửi; server tự dựng URL — không nhận URL dán tay. Đường cũ cho ảnh 1 — app mới ' +
+      'gửi `imageKeys`.',
   })
+  @NotNullWhenPresent()
   @IsString()
   @Length(1, 500)
-  imageKey: string;
+  imageKey?: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    minItems: 1,
+    maxItems: MaxBannerImages,
+    description:
+      '1–2 key ẢNH theo thứ tự hiển thị (15/12), mỗi key xác minh như `imageKey`. Phải có ' +
+      '`imageKeys` hoặc `imageKey`; gửi cả hai thì `imageKey` phải trùng `imageKeys[0]`. Lúc ' +
+      'sửa: gửi là thay CẢ bộ ảnh.',
+  })
+  @NotNullWhenPresent()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(MaxBannerImages)
+  @IsString({ each: true })
+  @Length(1, 500, { each: true })
+  imageKeys?: string[];
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description:
+      'Key VIDEO từ `POST /charity-campaigns/media/upload` (15/12, ≤25MB). Lúc sửa: `null` = ' +
+      'gỡ video, bỏ trống = giữ nguyên.',
+  })
+  @IsOptional()
+  @IsString()
+  @Length(1, 500)
+  videoKey?: string | null;
 
   @ApiProperty({ enum: BannerPlacements, description: PlacementDescription })
   @IsIn(BannerPlacements as readonly string[])
@@ -111,6 +145,34 @@ export class UpdateCampaignPromotionInputDto implements Partial<ICampaignPromoti
   @IsString()
   @Length(1, 500)
   imageKey?: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    minItems: 1,
+    maxItems: MaxBannerImages,
+    description:
+      '1–2 key ẢNH theo thứ tự hiển thị (15/12), mỗi key xác minh như `imageKey`. Phải có ' +
+      '`imageKeys` hoặc `imageKey`; gửi cả hai thì `imageKey` phải trùng `imageKeys[0]`. Lúc ' +
+      'sửa: gửi là thay CẢ bộ ảnh.',
+  })
+  @NotNullWhenPresent()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(MaxBannerImages)
+  @IsString({ each: true })
+  @Length(1, 500, { each: true })
+  imageKeys?: string[];
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description:
+      'Key VIDEO từ `POST /charity-campaigns/media/upload` (15/12, ≤25MB). Lúc sửa: `null` = ' +
+      'gỡ video, bỏ trống = giữ nguyên.',
+  })
+  @IsOptional()
+  @IsString()
+  @Length(1, 500)
+  videoKey?: string | null;
 
   @ApiPropertyOptional({
     enum: BannerPlacements,
@@ -182,7 +244,20 @@ const ServingStates: readonly CampaignPromotionServingState[] = [
 export class CampaignPromotionResponseItemDto implements ICampaignPromotionDto {
   @ApiProperty({ format: 'uuid' }) globalId: string;
   @ApiProperty() title: string;
-  @ApiProperty() imageUrl: string;
+  @ApiProperty({ description: 'Ảnh 1 — giữ cho app cũ.' }) imageUrl: string;
+
+  @ApiProperty({
+    type: [String],
+    description:
+      '1–2 ảnh theo thứ tự hiển thị (15/12); `imageUrls[0] === imageUrl`.',
+  })
+  imageUrls: string[];
+
+  @ApiProperty({
+    nullable: true,
+    description: 'Video (15/12), `null` khi không có.',
+  })
+  videoUrl: string | null;
 
   @ApiProperty({
     example: 'chantam://campaign/0b6f...',

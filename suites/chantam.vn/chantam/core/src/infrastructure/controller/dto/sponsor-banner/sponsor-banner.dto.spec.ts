@@ -75,3 +75,60 @@ describe('PatchSponsorBannerDto — campaignId', () => {
     ).toEqual(['campaignId']);
   });
 });
+
+describe('Banner nhiều ảnh + video (15/12)', () => {
+  const withMedia = {
+    ...base,
+    partnerName: 'An Lạc',
+    targetUrl: 'https://anlac.vn',
+  };
+  const A = 'https://cdn.chantam.vn/a.jpg';
+  const B = 'https://cdn.chantam.vn/b.jpg';
+
+  it('tạo chỉ với imageUrls + videoUrl, không imageUrl', async () => {
+    expect(
+      await failedFields(WriteSponsorBannerDto, {
+        ...withMedia,
+        imageUrl: undefined,
+        imageUrls: [A, B],
+        videoUrl: 'https://cdn.chantam.vn/v.mp4',
+      }),
+    ).toEqual([]);
+  });
+
+  it('tạo gửi videoUrl: null được (không có video)', async () => {
+    expect(
+      await failedFields(WriteSponsorBannerDto, {
+        ...withMedia,
+        videoUrl: null,
+      }),
+    ).toEqual([]);
+  });
+
+  it('imageUrls phải là mảng chuỗi tối đa 2 phần tử', async () => {
+    expect(
+      await failedFields(WriteSponsorBannerDto, {
+        ...withMedia,
+        imageUrls: [A, B, 'https://cdn.chantam.vn/c.jpg'],
+      }),
+    ).toEqual(['imageUrls']);
+    expect(
+      await failedFields(WriteSponsorBannerDto, {
+        ...withMedia,
+        imageUrls: [42],
+      }),
+    ).toEqual(['imageUrls']);
+  });
+
+  it('sửa: imageUrls null bị chặn, videoUrl null = gỡ video', async () => {
+    expect(
+      await failedFields(PatchSponsorBannerDto, { imageUrls: null }),
+    ).toEqual(['imageUrls']);
+    expect(
+      await failedFields(PatchSponsorBannerDto, { videoUrl: null }),
+    ).toEqual([]);
+    expect(
+      await failedFields(PatchSponsorBannerDto, { imageUrls: [A] }),
+    ).toEqual([]);
+  });
+});

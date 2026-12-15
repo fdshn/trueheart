@@ -4,6 +4,7 @@ import {
   BannerDisplayTypes,
   BannerPlacements,
   BannerSourceTypes,
+  MaxBannerImages,
   MaxBannerPartnerNameLength,
   MaxBannerTitleLength,
   MaxBannerUrlLength,
@@ -11,6 +12,9 @@ import {
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsBoolean,
   IsDefined,
   IsIn,
@@ -61,15 +65,51 @@ export class WriteSponsorBannerDto {
   @Length(1, MaxBannerTitleLength)
   title: string;
 
-  @ApiProperty({
+  @ApiPropertyOptional({
     example: 'https://cdn.chantam.vn/banners/vu-lan.jpg',
     maxLength: MaxBannerUrlLength,
     description:
-      'Bắt buộc `https://` — ảnh qua `http` làm trình duyệt chặn nội dung lẫn.',
+      'Ảnh 1 — đường cũ, Admin mới gửi `imageUrls`. Bắt buộc `https://` — ảnh qua `http` ' +
+      'làm trình duyệt chặn nội dung lẫn.',
   })
+  @NotNullWhenPresent()
   @IsString()
   @Length(1, MaxBannerUrlLength)
-  imageUrl: string;
+  imageUrl?: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    minItems: 1,
+    maxItems: MaxBannerImages,
+    example: [
+      'https://cdn.chantam.vn/banners/vu-lan-1.jpg',
+      'https://cdn.chantam.vn/banners/vu-lan-2.jpg',
+    ],
+    description:
+      '1–2 ảnh https theo thứ tự hiển thị (15/12). Phải có `imageUrls` hoặc `imageUrl`; gửi ' +
+      'cả hai thì `imageUrl` phải trùng `imageUrls[0]`. Lúc sửa: gửi là thay CẢ bộ ảnh — ' +
+      'gửi một ảnh nghĩa là gỡ ảnh 2.',
+  })
+  @NotNullWhenPresent()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(MaxBannerImages)
+  @IsString({ each: true })
+  @Length(1, MaxBannerUrlLength, { each: true })
+  imageUrls?: string[];
+
+  @ApiPropertyOptional({
+    nullable: true,
+    maxLength: MaxBannerUrlLength,
+    example: 'https://cdn.chantam.vn/campaign-media/vu-lan.mp4',
+    description:
+      'Video https (15/12), tải qua `POST /charity-campaigns/media/upload`. `null` = không ' +
+      'có video; lúc sửa, `null` = gỡ video, bỏ trống = giữ nguyên.',
+  })
+  @IsOptional()
+  @IsString()
+  @Length(1, MaxBannerUrlLength)
+  videoUrl?: string | null;
 
   @ApiProperty({
     example: 'https://anlac.vn/vu-lan',
@@ -182,11 +222,49 @@ export class PatchSponsorBannerDto {
   @Length(1, MaxBannerTitleLength)
   title?: string;
 
-  @ApiPropertyOptional({ maxLength: MaxBannerUrlLength })
+  @ApiPropertyOptional({
+    maxLength: MaxBannerUrlLength,
+    description:
+      'Chỉ đổi ảnh 1, giữ ảnh 2. Muốn thay cả bộ thì gửi `imageUrls`.',
+  })
   @NotNullWhenPresent()
   @IsString()
   @Length(1, MaxBannerUrlLength)
   imageUrl?: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    minItems: 1,
+    maxItems: MaxBannerImages,
+    example: [
+      'https://cdn.chantam.vn/banners/vu-lan-1.jpg',
+      'https://cdn.chantam.vn/banners/vu-lan-2.jpg',
+    ],
+    description:
+      '1–2 ảnh https theo thứ tự hiển thị (15/12). Phải có `imageUrls` hoặc `imageUrl`; gửi ' +
+      'cả hai thì `imageUrl` phải trùng `imageUrls[0]`. Lúc sửa: gửi là thay CẢ bộ ảnh — ' +
+      'gửi một ảnh nghĩa là gỡ ảnh 2.',
+  })
+  @NotNullWhenPresent()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(MaxBannerImages)
+  @IsString({ each: true })
+  @Length(1, MaxBannerUrlLength, { each: true })
+  imageUrls?: string[];
+
+  @ApiPropertyOptional({
+    nullable: true,
+    maxLength: MaxBannerUrlLength,
+    example: 'https://cdn.chantam.vn/campaign-media/vu-lan.mp4',
+    description:
+      'Video https (15/12), tải qua `POST /charity-campaigns/media/upload`. `null` = không ' +
+      'có video; lúc sửa, `null` = gỡ video, bỏ trống = giữ nguyên.',
+  })
+  @IsOptional()
+  @IsString()
+  @Length(1, MaxBannerUrlLength)
+  videoUrl?: string | null;
 
   @ApiPropertyOptional({ maxLength: MaxBannerUrlLength })
   @NotNullWhenPresent()
@@ -404,7 +482,27 @@ export class AdminBannerResponseDto {
   @ApiProperty() partnerName: string;
   @ApiProperty({ nullable: true }) partnerContact: string | null;
   @ApiProperty() title: string;
-  @ApiProperty() imageUrl: string;
+  @ApiProperty({ description: 'Ảnh 1 — giữ cho app cũ.' }) imageUrl: string;
+
+  @ApiProperty({
+    type: [String],
+    description:
+      '1–2 ảnh theo thứ tự hiển thị (15/12); `imageUrls[0] === imageUrl`.',
+  })
+  imageUrls: string[];
+
+  @ApiProperty({
+    nullable: true,
+    description:
+      'Ảnh 2 (15/12) — cùng giá trị `imageUrls[1]`, `null` khi chỉ có một ảnh.',
+  })
+  secondaryImageUrl: string | null;
+
+  @ApiProperty({
+    nullable: true,
+    description: 'Video (15/12), `null` khi không có.',
+  })
+  videoUrl: string | null;
   @ApiProperty() targetUrl: string;
 
   @ApiProperty({ enum: BannerPlacements })
@@ -447,7 +545,20 @@ export class AdminBannerResponseDto {
 export class PublicBannerResponseDto {
   @ApiProperty() globalId: string;
   @ApiProperty() title: string;
-  @ApiProperty() imageUrl: string;
+  @ApiProperty({ description: 'Ảnh 1 — giữ cho app cũ.' }) imageUrl: string;
+
+  @ApiProperty({
+    type: [String],
+    description:
+      '1–2 ảnh theo thứ tự hiển thị (15/12); `imageUrls[0] === imageUrl`.',
+  })
+  imageUrls: string[];
+
+  @ApiProperty({
+    nullable: true,
+    description: 'Video (15/12), `null` khi không có.',
+  })
+  videoUrl: string | null;
   @ApiProperty() targetUrl: string;
 
   @ApiProperty({ enum: BannerPlacements })

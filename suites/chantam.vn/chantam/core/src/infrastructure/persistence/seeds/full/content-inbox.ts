@@ -121,6 +121,26 @@ export async function seedContentAndInbox(ctx: ISeedContext): Promise<void> {
       ],
     );
 
+  // Banner 1 có đủ 2 ảnh + video (15/12) để app/CMS dựng được giao diện nhiều media. Cùng lý do
+  // như trên, chỉ ghi khi schema đã có cột — seed này còn chạy trên schema cũ.
+  const [{ hasMedia }] = await ctx.q<{ hasMedia: boolean }>(
+    `SELECT EXISTS (
+       SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'sponsor_banners' AND column_name = 'video_url'
+     ) AS "hasMedia"`,
+  );
+  if (hasMedia)
+    await ctx.q(
+      `UPDATE sponsor_banners
+          SET secondary_image_url = $2, video_url = $3
+        WHERE global_id = $1 AND secondary_image_url IS NULL`,
+      [
+        seedId(SeedDomains.banners, 1),
+        'https://placehold.co/1200x600.jpg',
+        'https://cdn.chantam.vn/seed/banner-video.mp4',
+      ],
+    );
+
   // Thư viện ảnh CMS (A2). Key dưới `seed/` chứ không `users/`: job dọn rác chỉ quét
   // `users/`, và object seed vốn không tồn tại trên bucket.
   const libraryImages: ReadonlyArray<[number, string]> = [
