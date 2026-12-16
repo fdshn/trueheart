@@ -8,9 +8,9 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 var StorageModule_1;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.StorageModule = void 0;
-const client_s3_1 = require("@aws-sdk/client-s3");
 const common_1 = require("@nestjs/common");
 const contracts_1 = require("../contracts");
+const s3_client_1 = require("./s3-client");
 const storage_options_1 = require("./storage-options");
 const storage_service_1 = require("./storage.service");
 let StorageModule = StorageModule_1 = class StorageModule {
@@ -28,15 +28,7 @@ let StorageModule = StorageModule_1 = class StorageModule {
                 {
                     provide: storage_options_1.IS3Client,
                     inject: [storage_options_1.IStorageOptions],
-                    useFactory: (config) => new client_s3_1.S3Client({
-                        endpoint: config.endpoint,
-                        region: config.region,
-                        credentials: {
-                            accessKeyId: config.accessKeyId,
-                            secretAccessKey: config.secretAccessKey,
-                        },
-                        forcePathStyle: true,
-                    }),
+                    useFactory: (config) => (0, s3_client_1.createS3Client)(config),
                 },
                 { provide: contracts_1.IObjectStorage, useClass: storage_service_1.StorageService },
             ],

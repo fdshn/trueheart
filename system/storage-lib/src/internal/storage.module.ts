@@ -1,7 +1,7 @@
-import { S3Client } from '@aws-sdk/client-s3';
 import { IModuleAsyncOptions } from '@chantam/service.common-lib/modules';
 import { DynamicModule, Module } from '@nestjs/common';
 import { IObjectStorage } from '../contracts';
+import { createS3Client } from './s3-client';
 import {
   IS3Client,
   IStorageModuleOptions,
@@ -27,16 +27,7 @@ export class StorageModule {
         {
           provide: IS3Client,
           inject: [IStorageOptions],
-          useFactory: (config: IStorageModuleOptions) =>
-            new S3Client({
-              endpoint: config.endpoint,
-              region: config.region,
-              credentials: {
-                accessKeyId: config.accessKeyId,
-                secretAccessKey: config.secretAccessKey,
-              },
-              forcePathStyle: true,
-            }),
+          useFactory: (config: IStorageModuleOptions) => createS3Client(config),
         },
         { provide: IObjectStorage, useClass: StorageService },
       ],
