@@ -1,0 +1,1 @@
+{"version":3,"file":"s3-client.d.ts","sourceRoot":"","sources":["../src/internal/s3-client.ts"],"names":[],"mappings":"AAAA,OAAO,EAAE,QAAQ,EAAE,MAAM,oBAAoB,CAAC;AAC9C,OAAO,EAAE,qBAAqB,EAAE,MAAM,mBAAmB,CAAC;AAY1D,wBAAgB,cAAc,CAAC,MAAM,EAAE,qBAAqB,GAAG,QAAQ,CAYtE"}
